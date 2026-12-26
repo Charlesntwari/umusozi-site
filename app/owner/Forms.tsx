@@ -1,19 +1,22 @@
 'use client';
 import { useActionState, useRef } from 'react';
 import type { Status } from '@/lib/bookings';
-import { login, move } from './actions';
+import { login, move, told } from './actions';
 
 export function Login() {
   const [error, act, busy] = useActionState(login, '');
   return <form action={act} className="stack"><label>Password<input type="password" name="password" autoComplete="current-password" required autoFocus aria-invalid={!!error} aria-describedby="wrong" /></label><p className="err" id="wrong" role="alert">{error}</p><button className="pri" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button></form>;
 }
 
+/** Opens WhatsApp with the update already written. The owner checks it and presses send there. */
+export const Tell = ({ id, status, name, href }: { id: string; status: Status; name: string; href: string }) =>
+  <a className="btn sec" href={href} target="_blank" rel="noopener" aria-label={`Send update on WhatsApp, ${name}`} onClick={() => { told(id, status).catch(() => {}); }}>Send update on WhatsApp</a>;
+
 export interface Choice { to: Status; label: string; ask?: { title: string; text: string; no: string } }
 export function Choices({ id, name, choices, urgent }: { id: string; name: string; choices: Choice[]; urgent: boolean }) {
   const [error, act, busy] = useActionState(move, '');
-  if (!choices.length) return null;
-  return <div className="acts"><div className="row">{choices.map((c, i) => <One key={c.to} c={c} strong={urgent && !i} {...{ id, name, act, busy, error }} />)}</div>
-    <p className="err" role="alert">{error}</p></div>;
+  return choices.length > 0 && <><div className="row">{choices.map((c, i) => <One key={c.to} c={c} strong={urgent && !i} {...{ id, name, act, busy, error }} />)}</div>
+    <p className="err" role="alert">{error}</p></>;
 }
 
 /** One button. A choice that can't be undone asks first. */

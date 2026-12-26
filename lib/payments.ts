@@ -1,7 +1,7 @@
 import { getDb } from './db';
-import { freeFor, getBooking, lockRoom, releaseExpired, type Booking } from './bookings';
+import { freeFor, getBooking, lockRoom, releaseExpired, roomNow, type Booking } from './bookings';
 import { MomoRejected, checkPayment, momoIsTest, momoReady, requestToPay, type Outcome } from './momo';
-import { notifyOwner } from './notify';
+import { notifyGuest, notifyOwner } from './notify';
 import type { PayMode } from './rules';
 import { SITE } from './site';
 
@@ -21,7 +21,10 @@ export async function askForDeposit(booking: Booking, paymentId: string, phone: 
 /** Records how a payment ended. Safe to call twice, and safe if the money arrives after the hold ran out. */
 export async function settle(paymentId: string, outcome: Outcome): Promise<void> {
   if (outcome.state === 'pending') return;
-  const { tx } = await getDb();
+  const { tx, query } = await getDb();
+  const [about] = await query<{ room_id: string }>('select b.room_id from payments p join bookings b on b.id = p.booking_id where p.id = $1', [paymentId]);
+  if (!about) return;
+  const offered = await roomNow(about.room_id);
   const paidFor = await tx(async q => {
     const [p] = await q<Payment>('select * from payments where id = $1 for update', [paymentId]);
     if (!p || p.status !== 'pending') return null;
@@ -34,11 +37,13 @@ export async function settle(paymentId: string, outcome: Outcome): Promise<void>
       return null;
     }
     const open = b!.status === 'held' || b!.status === 'released';
-    const room = open && (await freeFor(q, b!.room_id, b!.check_in, b!.check_out, b!.id)) > 0;
+    const room = open && (await freeFor(q, offered, b!.check_in, b!.check_out, b!.id)) > 0;
     await q('update bookings set status = $2::booking_status, paid = paid + $3::int where id = $1', [b!.id, room ? 'paid' : 'refund_due', p.amount]);
     return b!.id;
   });
-  if (paidFor) await notifyOwner((await getBooking(paidFor))!);
+  if (!paidFor) return;
+  const b = (await getBooking(paidFor))!;
+  await Promise.all([notifyOwner(b), notifyGuest(b)]);
 }
 
 /** Asks MTN about one payment. Used by the guest's waiting page and by MTN's callback. */

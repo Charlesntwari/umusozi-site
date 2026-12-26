@@ -1,6 +1,6 @@
 import type { Db } from './db';
 import { addDays, today } from './dates';
-import { SITE, room } from './site';
+import { ROOMS, SITE } from './site';
 
 /** Made-up bookings, so the owner's page has something to show on a new local copy. */
 export async function addSamples(db: Db) {
@@ -15,7 +15,7 @@ export async function addSamples(db: Db) {
     ['UM-1016', 'standard', 6, 2, 2, 'Jean P.', 'request', 'Arriving late, around 9 PM'],
   ];
   for (const [i, [ref, id, from, len, guests, name, status, note]] of rows.entries()) {
-    const total = room(id)!.price * len, deposit = Math.round(total * SITE.depositRate);
+    const total = ROOMS.find(r => r.id === id)!.price * len, deposit = Math.round(total * SITE.depositRate);
     await db.query(
       `insert into bookings (ref, room_id, check_in, check_out, guests, name, phone, email, note, total, deposit, paid, status, sample, created_at)
        values ($1,$2,$3,$4,$5,$6,'+250 700 000 000','guest@example.com',$7,$8,$9,$10,$11::booking_status,true, now() - make_interval(hours => $12::int))`,

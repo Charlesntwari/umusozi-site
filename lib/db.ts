@@ -21,10 +21,18 @@ export async function embedded(dir?: string): Promise<Db> {
   const { PGlite, types } = await import('@electric-sql/pglite');
   if (dir) mkdirSync(dir, { recursive: true });
   const pg = await PGlite.create({ dataDir: dir, parsers: { [types.DATE]: v => v } });
+  // Remembers which files have run, so a database that already holds bookings gets the newer tables too.
+  await pg.exec('create table if not exists schema_files (name text primary key)');
+  const done = new Set((await pg.query<{ name: string }>('select name from schema_files')).rows.map(r => r.name));
   const [found] = (await pg.query<{ t: string | null }>(`select to_regclass('public.bookings')::text as t`)).rows;
-  if (!found?.t) {
-    const folder = join(process.cwd(), 'supabase/migrations');
-    for (const file of readdirSync(folder).sort()) await pg.exec(readFileSync(join(folder, file), 'utf8'));
+  const folder = join(process.cwd(), 'supabase/migrations');
+  for (const file of readdirSync(folder).sort()) {
+    if (done.has(file)) continue;
+    const old = file === '0001_init.sql' && found?.t; // made before files were remembered
+    await pg.transaction(async t => {
+      if (!old) await t.exec(readFileSync(join(folder, file), 'utf8'));
+      await t.query('insert into schema_files values ($1)', [file]);
+    });
   }
   return {
     query: async (text, params = []) => (await pg.query(text, params)).rows as never,

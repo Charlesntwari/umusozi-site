@@ -1,17 +1,16 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { PHOTOS, type Lang, type Room } from '@/lib/site';
-import { T, type Text } from '@/lib/text';
+import type { Lang, Photo as Picture, Room } from '@/lib/site';
+import type { Text } from '@/lib/text';
 import { count, money } from '@/lib/format';
 
-export function Photo({ id, lang, className = 'art', sizes = '(max-width: 760px) 100vw, 50vw', decor, first }: { id: string; lang: Lang; className?: string; sizes?: string; decor?: boolean; first?: boolean }) {
-  const p = PHOTOS[id];
+export function Photo({ p, lang, className = 'art', sizes = '(max-width: 760px) 100vw, 50vw', decor, first }: { p?: Picture; lang: Lang; className?: string; sizes?: string; decor?: boolean; first?: boolean }) {
   return p ? <Image className={className} src={p.src} alt={decor ? '' : p.alt[lang]} width={1600} height={1067} sizes={sizes} preload={first} /> : null;
 }
 export const Plain = ({ items, cols }: { items: string[]; cols?: boolean }) => <ul className={`plain ${cols ? 'cols' : ''}`}>{items.map(x => <li key={x}>{x}</li>)}</ul>;
-export const nightsText = (n: number, l: Lang) => count(n, T[l].night, T[l].nights);
-export const guestsText = (n: number, l: Lang) => count(n, T[l].guest1, T[l].guestN);
+export const nightsText = (n: number, t: Text) => count(n, t.night, t.nights);
+export const guestsText = (n: number, t: Text) => count(n, t.guest1, t.guestN);
 
 /** Splits a heading into letters that grow into place. Screen readers get the whole heading. */
 export function Letters({ text }: { text: string }) {
@@ -23,19 +22,19 @@ export function Letters({ text }: { text: string }) {
 /** Wraps each word so it can light up as the reader scrolls. */
 export const Words = ({ text }: { text: string }) => <>{text.split(/(\s+)/).map((w, i) => (w.trim() ? <i key={i} className="w">{w}</i> : w))}</>;
 
-export const RoomInfo = ({ room: r, lang }: { room: Room; lang: Lang }) => <>
-  <p>{r.text[lang]}</p><p>{r.bed[lang]}. {T[lang].upto} {guestsText(r.max, lang)}.</p>
-  <p><span className="price">{money(r.price, lang)}</span> {T[lang].per}</p>
-  <div><Link className="btn dot" href={`/${lang}/book?room=${r.id}`}>{T[lang].dates}</Link></div>
+export const RoomInfo = ({ room: r, lang, t }: { room: Room; lang: Lang; t: Text }) => <>
+  {r.text[lang] && <p>{r.text[lang]}</p>}<p>{r.bed[lang] && `${r.bed[lang]}. `}{t.upto} {guestsText(r.max, t)}.</p>
+  <p><span className="price">{money(r.price, lang)}</span> {t.per}</p>
+  <div><Link className="btn dot" href={`/${lang}/book?room=${r.id}`}>{t.dates}</Link></div>
 </>;
-export function Split({ id, lang, title, text, action, to, flip }: { id: string; lang: Lang; title: string; text: string; action: string; to: string; flip?: boolean }) {
+export function Split({ p, small, lang, title, text, action, to, flip }: { p?: Picture; small?: Picture; lang: Lang; title: string; text: string; action: string; to: string; flip?: boolean }) {
   return <section className={`split ${flip ? 'flip' : ''}`}>
-    <div className="pics" data-p><Photo id={id} lang={lang} /><div className="inset"><Photo id={id + 'Small'} lang={lang} sizes="20vw" /></div></div>
-    <div className="txt2"><h2 className="grow"><Letters text={title} /></h2><p>{text}</p><div><Link className="btn dot" href={`/${lang}/${to}`}>{action}</Link></div></div>
+    <div className="pics" data-p><Photo p={p} lang={lang} />{small && <div className="inset"><Photo p={small} lang={lang} sizes="20vw" /></div>}</div>
+    <div className="txt2"><h2 className="grow"><Letters text={title} /></h2>{text && <p>{text}</p>}{action && <div><Link className="btn dot" href={`/${lang}/${to}`}>{action}</Link></div>}</div>
   </section>;
 }
-export const Logo = ({ href, children }: { href: string; children?: ReactNode }) => <Link className="logo" href={href}>
-  <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true"><path fill="var(--mark)" d="M0 26 12 4l7 13 4-6 11 15z" /></svg><span>Umusozi<i style={{ fontStyle: 'normal' }}> Guesthouse</i></span>{children}
+export const Logo = ({ href, name, children }: { href: string; name: string; children?: ReactNode }) => <Link className="logo" href={href}>
+  <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true"><path fill="var(--mark)" d="M0 26 12 4l7 13 4-6 11 15z" /></svg><span>{name.split(' ')[0]}<i style={{ fontStyle: 'normal' }}> {name.split(' ').slice(1).join(' ')}</i></span>{children}
 </Link>;
 const RIDGES = ['M0 96C160 40 280 30 420 84S700 150 860 78 1180 20 1440 88V200H0Z', 'M0 130C200 150 300 90 480 108S800 170 980 120 1290 90 1440 128V200H0Z', 'M0 176C240 130 420 190 700 168S1160 130 1440 172V200H0Z'];
 /** Terraced hills. The front one has the footer's colour, so the page ends in a hillside. */
@@ -50,5 +49,5 @@ const ICONS = [
   'M9 4 3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20', // tours
 ];
 /** The same order as `fac` in lib/text.ts. */
-export const Facilities = ({ items }: { items: string[] }) => <ul className="fac">{items.map((x, i) => <li key={x}><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[i]} /></svg>{x}</li>)}</ul>;
+export const Facilities = ({ items }: { items: string[] }) => <ul className="fac">{items.map((x, i) => x && <li key={x}><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[i]} /></svg>{x}</li>)}</ul>;
 export const Steps = ({ t, at }: { t: Text; at: number }) => <ol className="steps">{t.steps.map((s, i) => <li key={s} className={i < at ? 'on' : ''} aria-current={i === at - 1 ? 'step' : undefined}>{s}</li>)}</ol>;
