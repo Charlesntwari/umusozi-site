@@ -90,7 +90,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
     <div className="dates"><Dates lang={lang} stay={stay} change={changeStay} /></div>
     <div aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : ROOMS.map(r => {
       const small = r.max < stay.guests, left = free?.[r.id], no = small || left === 0;
-      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo id={r.id} lang={lang} sizes="150px" />
+      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo id={r.id} lang={lang} sizes="(max-width: 600px) 100vw, 260px" />
         <div><h3>{r.name[lang]}</h3><p>{r.bed[lang]}</p><p className="soft small">{small ? `${t.small} ${r.max}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
         <div className="r"><span><b className="price">{money(r.price * n, lang)}</b><br /><span className="soft small">{nightsText(n, lang)}</span></span>
           {!no && <button type="button" disabled={!left} className={roomId === r.id ? 'pri' : 'sec'} onClick={() => pick(r.id)} aria-label={`${t.choose} ${r.name[lang]}`}>{t.choose}</button>}</div></div>;
