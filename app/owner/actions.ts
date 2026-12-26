@@ -5,7 +5,8 @@ import { isOwner, signIn, signOut } from '@/lib/auth';
 import { getBooking, moveBooking, toggleNight, type Status } from '@/lib/bookings';
 import { getDb } from '@/lib/db';
 import { addSamples } from '@/lib/samples';
-import { SITE, room } from '@/lib/site';
+import { SITE } from '@/lib/site';
+import { published } from '@/lib/store';
 
 // Each action can be called from outside the page, so each one checks the login itself.
 const guard = async () => { if (!(await isOwner())) redirect('/owner'); };
@@ -25,7 +26,7 @@ export async function move(_: string, form: FormData): Promise<string> {
   if (result === 'ok') return '';
   if (result === 'stale') return 'This booking has changed since you opened the page. Check it again.';
   const b = await getBooking(id);
-  return `${b?.ref} can’t be confirmed: no ${room(b?.room_id ?? '')?.name.en} is free on every night.`;
+  return `${b?.ref} can’t be confirmed: no ${(await published()).rooms.find(r => r.id === b?.room_id)?.name.en} is free on every night.`;
 }
 export async function toggle(form: FormData) {
   await guard();

@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   serverExternalPackages: ['@electric-sql/pglite'],
   poweredByHeader: false,
+  // Room for one photo. The browser shrinks photos first, and lib/store.ts refuses anything over 3 MB.
+  experimental: { serverActions: { bodySizeLimit: '4mb' } },
   async redirects() {
     const french = [{ type: 'header' as const, key: 'accept-language', value: 'fr.*' }];
     return [{ source: '/', has: french, destination: '/fr', permanent: false }, { source: '/', destination: '/en', permanent: false }];

@@ -4,24 +4,24 @@ import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, 
 import { nightCount } from '@/lib/dates';
 import { day, money } from '@/lib/format';
 import { contactProblems, dateProblem, momoNumber, type Field, type PayMode, type Stay } from '@/lib/rules';
-import { ROOMS, SITE, room as findRoom, type Lang } from '@/lib/site';
-import { T } from '@/lib/text';
+import { SITE, type Lang } from '@/lib/site';
 import { Photo, Steps, guestsText, nightsText } from './bits';
+import { useSite } from './Content';
 import { Dates } from './Dates';
 import { EMPTY, loadDraft, saveDraft, type Draft } from './draft';
 
 type Free = Record<string, number>;
 type Step = 1 | 2 | 3;
-type Notice = 'gone' | 'busy' | 'offline' | 'roomBad';
+type Notice = 'newPrice' | 'gone' | 'busy' | 'offline' | 'roomBad';
 interface Props { lang: Lang; start: Stay; startRoom: string | null; startStep: Step; startFree: Free | null; mode: PayMode }
 
 export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }: Props) {
-  const t = T[lang], router = useRouter();
+  const { t, rooms, photos, preview } = useSite(), router = useRouter();
   const [step, setStep] = useState<Step>(1), [stay, setStay] = useState(start), [roomId, setRoom] = useState(startRoom);
   const [free, setFree] = useState(startFree), [draft, setDraft] = useState<Draft>(EMPTY), [bad, setBad] = useState<Field[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null), [sending, setSending] = useState(false);
   const title = useRef<HTMLHeadingElement>(null), opened = useRef(false);
-  const problem = dateProblem(stay.in, stay.out), room = roomId ? findRoom(roomId) : undefined, n = problem ? 0 : nightCount(stay.in, stay.out);
+  const problem = dateProblem(stay.in, stay.out), room = rooms.find(r => r.id === roomId), n = problem ? 0 : nightCount(stay.in, stay.out);
   const total = (room?.price ?? 0) * n, deposit = Math.round(total * SITE.depositRate), payNow = draft.pay === 'now' && mode !== 'off';
 
   // Bring back what the guest typed before a language change or a payment that failed.
@@ -60,15 +60,16 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (sending) return;
+    if (sending || preview) return;
     if (payNow && !momoNumber(draft.momo, draft.net)) return setBad(['momo']);
     setSending(true); setNotice(null);
     try {
-      const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, ...stay, pay: payNow ? 'now' : 'later', room: roomId, lang }) });
-      const body = (await res.json().catch(() => ({}))) as { key?: string; errors?: Field[]; why?: 'gone' | 'busy' };
+      const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, ...stay, pay: payNow ? 'now' : 'later', room: roomId, lang, seen: total }) });
+      const body = (await res.json().catch(() => ({}))) as { key?: string; errors?: Field[]; why?: 'gone' | 'busy' | 'newPrice' };
       if (body.key) return router.push(`/${lang}/booking/${body.key}`);
       if (body.why === 'gone') { setRoom(null); go(1, 'gone'); }
       else if (body.why === 'busy') setNotice('busy');
+      else if (body.why === 'newPrice') { setNotice('newPrice'); router.refresh(); }
       else if (body.errors?.includes('momo')) setBad(['momo']);
       else if (body.errors?.some(x => x === 'dates' || x === 'room')) go(1, 'roomBad');
       else if (body.errors) { go(2); setBad(body.errors); }
@@ -88,11 +89,11 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
   if (step === 1 || !room || problem) return <section className="band"><Steps t={t} at={1} /><div className="stack" key="1">
     <h1 ref={title} tabIndex={-1}>{t.b1}</h1><p>{t.roomsP}</p>{message}
     <div className="dates"><Dates lang={lang} stay={stay} change={changeStay} /></div>
-    <div aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : ROOMS.map(r => {
+    <div aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : rooms.map(r => {
       const small = r.max < stay.guests, left = free?.[r.id], no = small || left === 0;
-      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo id={r.id} lang={lang} sizes="(max-width: 600px) 100vw, 260px" />
+      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo p={photos[r.id]} lang={lang} sizes="(max-width: 600px) 100vw, 260px" />
         <div><h3>{r.name[lang]}</h3><p>{r.bed[lang]}</p><p className="soft small">{small ? `${t.small} ${r.max}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
-        <div className="r"><span><b className="price">{money(r.price * n, lang)}</b><br /><span className="soft small">{nightsText(n, lang)}</span></span>
+        <div className="r"><span><b className="price">{money(r.price * n, lang)}</b><br /><span className="soft small">{nightsText(n, t)}</span></span>
           {!no && <button type="button" disabled={!left} className={roomId === r.id ? 'pri' : 'sec'} onClick={() => pick(r.id)} aria-label={`${t.choose} ${r.name[lang]}`}>{t.choose}</button>}</div></div>;
     })}</div></div></section>;
 
@@ -113,12 +114,13 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
       {mode === 'simulated' && <fieldset><legend>{t.with}</legend><div className="two" style={{ gap: 12 }}>{option('net', 'mtn', 'MTN MoMo', '078, 079')}{option('net', 'airtel', 'Airtel Money', '072, 073')}</div></fieldset>}
       {field('momo', t.momoNo + (mode === 'simulated' ? '' : ' (MTN)'), { type: 'tel', inputMode: 'tel', placeholder: draft.net === 'mtn' ? '078 000 0000' : '072 000 0000' })}
       {mode !== 'live' && <p className="soft small">{mode === 'test' ? t.test : t.sim}</p>}</>}
-    <div className="row"><button className="pri" disabled={sending}>{sending ? t.sending : payNow ? `${t.payBtn} ${money(deposit, lang)}` : t.sendBtn}</button><button type="button" className="txt" onClick={() => go(2)}>{t.back}</button></div>
+    {preview && <p className="err">Booking is off while you preview the site.</p>}
+    <div className="row"><button className="pri" disabled={sending || preview}>{sending ? t.sending : payNow ? `${t.payBtn} ${money(deposit, lang)}` : t.sendBtn}</button><button type="button" className="txt" onClick={() => go(2)}>{t.back}</button></div>
   </form>;
 
   return <section className="band"><Steps t={t} at={step} /><div className="book" key={step}>
     <div className="stack"><h1 ref={title} tabIndex={-1}>{step === 2 ? t.b2 : t.b3}</h1>{form}</div>
-    <aside className="sum"><Photo id={room.id} lang={lang} sizes="320px" /><h3>{room.name[lang]}</h3><p>{day(stay.in, lang)} – {day(stay.out, lang)}<br />{nightsText(n, lang)}, {guestsText(stay.guests, lang)}</p>
+    <aside className="sum"><Photo p={photos[room.id]} lang={lang} sizes="320px" /><h3>{room.name[lang]}</h3><p>{day(stay.in, lang)} – {day(stay.out, lang)}<br />{nightsText(n, t)}, {guestsText(stay.guests, t)}</p>
       <dl><dt>{t.total}</dt><dd className="price">{money(total, lang)}</dd></dl><button type="button" className="txt" onClick={() => go(1)}>{t.change}</button></aside>
   </div></section>;
 }

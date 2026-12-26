@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { money } from '@/lib/format';
 import type { PayMode } from '@/lib/rules';
 import type { Lang } from '@/lib/site';
-import { T } from '@/lib/text';
+import { useSite } from './Content';
 
 /** Counts down the hold and watches for the payment. In the demo it also shows a pretend phone. */
 export function Waiting({ lang, id, deposit, seconds, phone, mode }: { lang: Lang; id: string; deposit: number; seconds: number; phone: string; mode: PayMode }) {
-  const t = T[lang], router = useRouter(), [left, setLeft] = useState(seconds), [busy, setBusy] = useState(false), [down, setDown] = useState(false);
+  const { t } = useSite(), router = useRouter(), [left, setLeft] = useState(seconds), [busy, setBusy] = useState(false), [down, setDown] = useState(false);
   // Counted from the server's figure, so a phone with a wrong clock still shows the right time.
   useEffect(() => { const end = performance.now() + seconds * 1000, i = setInterval(() => setLeft(Math.max(0, Math.ceil((end - performance.now()) / 1000))), 500); return () => clearInterval(i); }, [seconds]);
   useEffect(() => {

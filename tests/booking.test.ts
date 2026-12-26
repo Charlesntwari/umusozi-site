@@ -4,11 +4,12 @@ import { addDays, today } from '@/lib/dates';
 import { availability, createBooking, getBooking, moveBooking, ownerData, readInput, releaseExpired, toggleNight, type BookingInput } from '@/lib/bookings';
 import { dateProblem, momoNumber } from '@/lib/rules';
 import { askForDeposit, bookingState, refresh, settle, simulate } from '@/lib/payments';
+import { ROOMS } from '@/lib/site';
 import { forgetToken } from '@/lib/momo';
 
 const A = addDays(today(), 3), B = addDays(today(), 5);
 const body = { room: 'family', in: A, out: B, guests: 2, name: 'Alex Sample', phone: '+250 780 000 000', email: 'alex@example.com', note: '', pickup: true, lang: 'en', pay: 'now', net: 'mtn', momo: '078 000 0000' };
-const input = (over = {}): BookingInput => { const r = readInput({ ...body, ...over }); if ('errors' in r) throw new Error(r.errors.join()); return r.input; };
+const input = (over = {}): BookingInput => { const r = readInput({ ...body, ...over }, ROOMS); if ('errors' in r) throw new Error(r.errors.join()); return r.input; };
 const q = async (sql: string, p: unknown[] = []) => (await getDb()).query<Record<string, any>>(sql, p);
 const expire = (id: string) => q(`update bookings set hold_until = now() - interval '1 second' where id = $1`, [id]);
 
@@ -30,8 +31,8 @@ test('mobile money numbers match their network', () => {
   expect(momoNumber('+250 780 000 000', 'mtn')).toBe('0780000000'); expect(momoNumber('0720000000', 'mtn')).toBeNull(); expect(momoNumber('0730000000', 'airtel')).toBe('0730000000');
 });
 test('bad input is refused, and a price from the browser is ignored', async () => {
-  expect(readInput({ ...body, name: ' ', email: 'x', guests: 9, momo: '1' })).toEqual({ errors: ['room', 'name', 'email', 'momo'] });
-  expect(readInput(null)).toHaveProperty('errors');
+  expect(readInput({ ...body, name: ' ', email: 'x', guests: 9, momo: '1' }, ROOMS)).toEqual({ errors: ['room', 'name', 'email', 'momo'] });
+  expect(readInput(null, ROOMS)).toHaveProperty('errors');
   const { booking } = await createBooking(input({ total: 1, deposit: 1 }), 'simulated');
   expect([booking.total, booking.deposit, booking.check_in]).toEqual([180000, 54000, A]);
 });

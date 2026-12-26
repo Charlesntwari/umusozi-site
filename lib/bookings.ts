@@ -1,7 +1,8 @@
 import { getDb, type Query } from './db';
 import { addDays, isDate, nightCount, today } from './dates';
 import { contactProblems, dateProblem, momoNumber, type Field, type Network } from './rules';
-import { ROOMS, SITE, isLang, room, type Lang } from './site';
+import { SITE, isLang, type Lang, type Room } from './site';
+import { published } from './store';
 
 export type Status = 'request' | 'held' | 'confirmed' | 'paid' | 'full' | 'released' | 'declined' | 'cancelled' | 'refund_due' | 'refunded';
 export interface Booking {
@@ -12,6 +13,7 @@ export interface Booking {
 export interface BookingInput {
   room: string; in: string; out: string; guests: number; name: string; phone: string; email: string; note: string;
   pickup: boolean; lang: Lang; pay: 'now' | 'later'; net: Network; momo: string;
+  seen: number | null; // the total the guest was shown
 }
 const isKey = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
@@ -22,26 +24,28 @@ const TAKES = `(b.status in ('confirmed', 'paid', 'full') or (b.status = 'held' 
 export const lockRoom = (q: Query, id: string) => q('select pg_advisory_xact_lock(hashtext($1))', ['room:' + id]);
 
 export interface Night { night: string; free: number; closed: boolean }
-export async function freeNights(q: Query, id: string, from: string, to: string, except: string | null = null): Promise<Night[]> {
+export async function freeNights(q: Query, { id, units }: Pick<Room, 'id' | 'units'>, from: string, to: string, except: string | null = null): Promise<Night[]> {
   const rows = await q<{ night: string; taken: number; closed: boolean }>(
     `select to_char(n, 'YYYY-MM-DD') as night, count(distinct b.id)::int as taken, count(x.night) > 0 as closed
        from generate_series($2::date::timestamp, $3::date::timestamp - interval '1 day', interval '1 day') n
        left join bookings b on b.room_id = $1 and ${TAKES} and b.check_in <= n and n < b.check_out and b.id is distinct from $4::uuid
        left join blocked_nights x on x.room_id = $1 and x.night = n::date
       group by n order by n`, [id, from, to, except]);
-  const units = room(id)?.units ?? 0;
   return rows.map(r => ({ night: r.night, closed: r.closed, free: r.closed ? 0 : Math.max(0, units - r.taken) }));
 }
-export const freeFor = async (q: Query, id: string, from: string, to: string, except: string | null = null) =>
-  Math.min(...(await freeNights(q, id, from, to, except)).map(n => n.free));
+export const freeFor = async (q: Query, room: Pick<Room, 'id' | 'units'>, from: string, to: string, except: string | null = null) =>
+  Math.min(...(await freeNights(q, room, from, to, except)).map(n => n.free));
+
+/** The room as published. Read before a transaction starts. A room that is no longer offered has none free. */
+export const roomNow = async (id: string) => (await published()).rooms.find(r => r.id === id) ?? { id, units: 0, price: 0 };
 
 export async function availability(from: string, to: string): Promise<Record<string, number>> {
-  const { query } = await getDb();
-  return Object.fromEntries(await Promise.all(ROOMS.map(async r => [r.id, await freeFor(query, r.id, from, to)] as const)));
+  const { query } = await getDb(), { rooms } = await published();
+  return Object.fromEntries(await Promise.all(rooms.map(async r => [r.id, await freeFor(query, r, from, to)] as const)));
 }
 
 /** Checks everything the browser sends. Prices never come from the browser. */
-export function readInput(body: unknown): { input: BookingInput } | { errors: Field[] } {
+export function readInput(body: unknown, rooms: Room[]): { input: BookingInput } | { errors: Field[] } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const text = (k: string, max: number) => (typeof b[k] === 'string' ? (b[k] as string).trim().slice(0, max) : '');
   const net: Network = b.net === 'airtel' ? 'airtel' : 'mtn';
@@ -49,8 +53,9 @@ export function readInput(body: unknown): { input: BookingInput } | { errors: Fi
     room: text('room', 40), in: text('in', 10), out: text('out', 10), guests: Number(b.guests), name: text('name', 120), phone: text('phone', 40),
     email: text('email', 200), note: text('note', 1000), pickup: b.pickup === true, lang: isLang(String(b.lang)) ? (b.lang as Lang) : 'en',
     pay: b.pay === 'now' ? 'now' : 'later', net, momo: momoNumber(text('momo', 30), net) ?? '',
+    seen: typeof b.seen === 'number' ? b.seen : null,
   };
-  const r = room(input.room), errors: Field[] = [];
+  const r = rooms.find(x => x.id === input.room), errors: Field[] = [];
   if (dateProblem(input.in, input.out)) errors.push('dates');
   if (!r || !Number.isInteger(input.guests) || input.guests < 1 || input.guests > r.max) errors.push('room');
   errors.push(...contactProblems(input));
@@ -58,18 +63,20 @@ export function readInput(body: unknown): { input: BookingInput } | { errors: Fi
   return errors.length ? { errors } : { input };
 }
 
-export class Refused extends Error { constructor(public why: 'gone' | 'busy') { super(why); } }
+export class Refused extends Error { constructor(public why: 'gone' | 'busy' | 'newPrice') { super(why); } }
 
 /** Saves a request, or holds the room and records the deposit that is about to be asked for. */
 export async function createBooking(input: BookingInput, provider: string): Promise<{ booking: Booking; paymentId: string | null }> {
-  const { tx } = await getDb();
+  const { tx } = await getDb(), room = await roomNow(input.room);
+  const total = room.price * nightCount(input.in, input.out), deposit = Math.round(total * SITE.depositRate), now = input.pay === 'now';
+  // The owner published a new price while this guest was typing: show it to them first.
+  if (input.seen !== null && input.seen !== total) throw new Refused('newPrice');
   return tx(async q => {
     await lockRoom(q, input.room);
     const [recent] = await q<{ n: number }>(
       `select count(*)::int as n from bookings where (phone = $1 or email = $2) and status in ('held', 'request') and created_at > now() - interval '1 hour'`, [input.phone, input.email]);
     if ((recent?.n ?? 0) >= 5) throw new Refused('busy');
-    if ((await freeFor(q, input.room, input.in, input.out)) < 1) throw new Refused('gone');
-    const total = room(input.room)!.price * nightCount(input.in, input.out), deposit = Math.round(total * SITE.depositRate), now = input.pay === 'now';
+    if ((await freeFor(q, room, input.in, input.out)) < 1) throw new Refused('gone');
     const [booking] = await q<Booking>(
       `insert into bookings (room_id, check_in, check_out, guests, name, phone, email, note, pickup, lang, total, deposit, status, hold_until)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::booking_status, case when $14::int > 0 then now() + make_interval(mins => $14::int) end) returning *`,
@@ -102,18 +109,19 @@ export const MOVES: Partial<Record<Status, Status[]>> = {
 export async function moveBooking(id: string, to: Status): Promise<'ok' | 'gone' | 'stale'> {
   const { tx } = await getDb(), b = await getBooking(id);
   if (!b) return 'stale';
+  const room = await roomNow(b.room_id);
   return tx(async q => {
     await lockRoom(q, b.room_id);
     const [now] = await q<Booking>('select * from bookings where id = $1 for update', [id]);
     if (!now || !MOVES[now.status]?.includes(to)) return 'stale';
-    if (to === 'confirmed' && (await freeFor(q, now.room_id, now.check_in, now.check_out, id)) < 1) return 'gone';
+    if (to === 'confirmed' && (await freeFor(q, room, now.check_in, now.check_out, id)) < 1) return 'gone';
     const paid = to === 'full' ? now.total : to === 'refunded' ? 0 : now.paid;
     await q('update bookings set status = $2::booking_status, paid = $3 where id = $1', [id, to, paid]);
     return 'ok';
   });
 }
 export async function toggleNight(roomId: string, night: string) {
-  if (!room(roomId) || !isDate(night)) return;
+  if (!(await published()).rooms.some(r => r.id === roomId) || !isDate(night)) return;
   const { tx } = await getDb();
   await tx(async q => {
     await lockRoom(q, roomId);
@@ -122,16 +130,25 @@ export async function toggleNight(roomId: string, night: string) {
   });
 }
 export async function ownerData(days = 14) {
-  const { query } = await getDb(), from = today(), to = addDays(from, days);
+  const { query } = await getDb(), from = today(), to = addDays(from, days), { rooms } = await published();
   const [bookings, stays, calendar] = await Promise.all([
     query<Booking>('select * from bookings order by created_at desc limit 200'),
     // Everyone in the house during these nights, and whoever leaves today.
     query<Booking>(`select b.* from bookings b where ${TAKES} and b.check_out >= $1::date and b.check_in < $2::date order by b.check_in, b.created_at`, [from, to]),
-    Promise.all(ROOMS.map(async r => ({ room: r, nights: await freeNights(query, r.id, from, to) }))),
+    Promise.all(rooms.map(async r => ({ room: r, nights: await freeNights(query, r, from, to) }))),
   ]);
   const [n] = await query<{ requests: number; tonight: number; arriving: number }>(
     `select count(*) filter (where b.status = 'request')::int as requests,
             count(*) filter (where ${TAKES} and b.check_in <= $1::date and $1::date < b.check_out)::int as tonight,
             count(*) filter (where b.status in ('confirmed', 'paid', 'full') and b.check_in = $1::date)::int as arriving from bookings b`, [from]);
   return { bookings, stays, calendar, counts: n! };
+}
+/** The busiest coming night of each room type, to warn when the owner lowers the number of rooms. */
+export async function busiest(): Promise<Record<string, { taken: number; night: string }>> {
+  const { query } = await getDb();
+  const rows = await query<{ room_id: string; night: string; taken: number }>(
+    `select distinct on (b.room_id) b.room_id, to_char(n, 'YYYY-MM-DD') as night, count(*)::int as taken
+       from bookings b, generate_series(greatest(b.check_in, $1::date)::timestamp, b.check_out::timestamp - interval '1 day', interval '1 day') n
+      where ${TAKES} group by b.room_id, n order by b.room_id, count(*) desc, n`, [today()]);
+  return Object.fromEntries(rows.map(r => [r.room_id, { taken: r.taken, night: r.night }]));
 }

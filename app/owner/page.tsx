@@ -5,7 +5,9 @@ import { ownerData, type Booking, type Status } from '@/lib/bookings';
 import { nightCount, today } from '@/lib/dates';
 import { day, money } from '@/lib/format';
 import { refreshOpen } from '@/lib/payments';
-import { ROOMS, SITE, room } from '@/lib/site';
+import { SITE, type Room } from '@/lib/site';
+import { published } from '@/lib/store';
+import { T } from '@/lib/text';
 import { logout, samples, toggle } from './actions';
 import { Choices, Login, type Choice } from './Forms';
 
@@ -21,7 +23,7 @@ const CHOICES: Partial<Record<Status, Choice[]>> = {
 const VIEWS = { coming: 'Current and upcoming', past: 'Past and closed', all: 'All' } as const;
 type View = keyof typeof VIEWS;
 const OPEN: Status[] = ['held', 'confirmed', 'paid', 'full'], WAITING: Status[] = ['request', 'refund_due'];
-const short = (id: string) => (room(id)?.name.en ?? id).replace(' Room', '');
+const short = (id: string, rooms: Room[]) => (rooms.find(r => r.id === id)?.name.en ?? id).replace(' Room', '');
 
 /** Puts stays on as few lines as possible. A guest can arrive on the day another leaves. */
 function lanes(stays: Booking[]) {
@@ -33,46 +35,47 @@ function lanes(stays: Booking[]) {
   });
 }
 
-function Card({ b }: { b: Booking }) {
+function Card({ b, rooms }: { b: Booking; rooms: Room[] }) {
   return <article className={`bk ${b.status}`} id={b.ref}>
     <div className="who"><h3>{b.name}</h3><p className="small soft">{b.ref}{b.sample && ', sample'}</p><p className="small"><a href={`tel:${b.phone.replace(/[^+\d]/g, '')}`}>{b.phone}</a><br /><a href={`mailto:${b.email}`}>{b.email}</a></p></div>
-    <div><p><b>{day(b.check_in, 'en')} – {day(b.check_out, 'en')}</b></p><p>{room(b.room_id)?.name.en ?? b.room_id}, {nightsText(nightCount(b.check_in, b.check_out), 'en')}, {guestsText(b.guests, 'en')}</p>
+    <div><p><b>{day(b.check_in, 'en')} – {day(b.check_out, 'en')}</b></p><p>{rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id}, {nightsText(nightCount(b.check_in, b.check_out), T.en)}, {guestsText(b.guests, T.en)}</p>
       {b.pickup && <p><b>Airport pickup</b></p>}{b.note && <p className="soft">“{b.note}”</p>}</div>
     <div className="paid"><span className={`tag ${b.status}`}>{LABEL[b.status]}</span><p><b>{money(b.total, 'en')}</b></p>
       <span className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (b.paid / (b.total || 1)) * 100)}%` }} /></span>
       <p className="small soft">{money(b.paid, 'en')} {b.status === 'refund_due' ? 'to send back. This site can’t send it for you.' : 'received'}</p></div>
     <Choices id={b.id} name={b.ref} choices={CHOICES[b.status] ?? []} urgent={WAITING.includes(b.status)} /></article>;
 }
-const People = ({ title, list, none }: { title: string; list: Booking[]; none: string }) => <div className="people"><h2>{title}</h2>
-  {list.length ? <ul>{list.map(b => <li key={b.id}><Link href={`/owner?show=all#${b.ref}`}>{b.name}</Link><span>{short(b.room_id)}, {guestsText(b.guests, 'en')}{b.pickup && ', airport pickup'}</span></li>)}</ul> : <p>{none}</p>}</div>;
+const People = ({ title, list, none, rooms }: { rooms: Room[]; title: string; list: Booking[]; none: string }) => <div className="people"><h2>{title}</h2>
+  {list.length ? <ul>{list.map(b => <li key={b.id}><Link href={`/owner?show=all#${b.ref}`}>{b.name}</Link><span>{short(b.room_id, rooms)}, {guestsText(b.guests, T.en)}{b.pickup && ', airport pickup'}</span></li>)}</ul> : <p>{none}</p>}</div>;
 
 export default async function Owner({ searchParams }: PageProps<'/owner'>) {
-  if (!(await isOwner())) return <main className="gate"><Photo id="hero" lang="en" className="scene" sizes="60vw" decor first />
-    <div className="stack"><Logo href="/en" /><h1>Owner’s login</h1>{loginReady() ? <Login /> : <p>Set OWNER_PASSWORD (at least 10 characters) and SESSION_SECRET (at least 32) to turn this page on. The README explains how.</p>}</div></main>;
+  const { rooms, photos, info } = await published();
+  if (!(await isOwner())) return <main className="gate"><Photo p={photos.hero} lang="en" className="scene" sizes="60vw" decor first />
+    <div className="stack"><Logo href="/en" name={info.name} /><h1>Owner’s login</h1>{loginReady() ? <Login /> : <p>Set OWNER_PASSWORD (at least 10 characters) and SESSION_SECRET (at least 32) to turn this page on. The README explains how.</p>}</div></main>;
 
   await refreshOpen();
   const asked = (await searchParams).show, view: View = asked === 'past' || asked === 'all' ? asked : 'coming';
-  const { bookings, stays, calendar, counts } = await ownerData(), units = ROOMS.reduce((a, r) => a + r.units, 0), now = today();
+  const { bookings, stays, calendar, counts } = await ownerData(), units = rooms.reduce((a, r) => a + r.units, 0), now = today();
   const waiting = bookings.filter(b => WAITING.includes(b.status)), sure = stays.filter(b => b.status !== 'held');
   const coming = bookings.filter(b => OPEN.includes(b.status) && b.check_out >= now).sort((a, b) => a.check_in.localeCompare(b.check_in));
   const list = { coming, past: bookings.filter(b => !WAITING.includes(b.status) && !coming.includes(b)), all: bookings }[view];
   const at = (d: string) => Math.round((Date.parse(d) - Date.parse(now)) / 864e5);
 
-  return <><header><Logo href="/en" /><nav aria-label="Owner’s page"><a href="#today">Today</a><a href="#nights">Calendar</a><a href="#bookings">Bookings</a></nav><form action={logout}><button className="txt">Log out</button></form></header><main className="desk">
+  return <><header><Logo href="/en" name={info.name} /><nav aria-label="Owner’s page"><a href="#today">Today</a><a href="#nights">Calendar</a><a href="#bookings">Bookings</a><a href="/owner/site">Website</a></nav><form action={logout}><button className="txt">Log out</button></form></header><main className="desk">
     <section className="band deep now" id="today">
       <div className="head"><h1>{day(now, 'en', { weekday: 'long', day: 'numeric', month: 'long' })}</h1></div>
       <div className="tonight"><div className="full"><p className="huge">{counts.tonight}<span> of {units}</span></p><p>rooms taken tonight</p>
         <div className="keys" aria-hidden="true">{Array.from({ length: units }, (_, i) => <i key={i} className={i < counts.tonight ? 'in' : ''} />)}</div></div>
-        <People title="Arriving today" list={sure.filter(b => b.check_in === now)} none="Nobody arrives today." />
-        <People title="Leaving today" list={sure.filter(b => b.check_out === now)} none="Nobody leaves today." /></div></section>
+        <People rooms={rooms} title="Arriving today" list={sure.filter(b => b.check_in === now)} none="Nobody arrives today." />
+        <People rooms={rooms} title="Leaving today" list={sure.filter(b => b.check_out === now)} none="Nobody leaves today." /></div></section>
 
-    {waiting.length > 0 && <section className="band"><div className="head"><h2>Waiting for you</h2><p>{counts.requests > 0 ? 'A request doesn’t hold the room until you confirm it.' : 'Send these guests their money back.'}</p></div>{waiting.map(b => <Card key={b.id} b={b} />)}</section>}
+    {waiting.length > 0 && <section className="band"><div className="head"><h2>Waiting for you</h2><p>{counts.requests > 0 ? 'A request doesn’t hold the room until you confirm it.' : 'Send these guests their money back.'}</p></div>{waiting.map(b => <Card key={b.id} b={b} rooms={rooms} />)}</section>}
 
     <section className="band" id="nights"><div className="head"><h2>Next 14 nights</h2><p>The numbers are rooms still free. Tap one to close or reopen that night. The bars are your guests.</p></div>
       <form action={toggle} className="board" tabIndex={0} role="region" aria-label="Calendar"><div className="sheet">
         <div className="track days"><span className="name" />{calendar[0]!.nights.map(({ night }) => <span key={night} className={[0, 6].includes(new Date(night).getUTCDay()) ? 'day we' : 'day'}>{day(night, 'en', { weekday: 'short' })}<b>{day(night, 'en', { day: 'numeric' })}</b></span>)}</div>
         {calendar.map(({ room: r, nights }) => <div key={r.id} className="track" role="group" aria-label={r.name.en}>
-          <span className="name">{short(r.id)}<small>{r.units} {r.units > 1 ? 'rooms' : 'room'}</small></span>
+          <span className="name">{short(r.id, rooms)}<small>{r.units} {r.units > 1 ? 'rooms' : 'room'}</small></span>
           {nights.map(x => <button key={x.night} name="cell" value={`${r.id}|${x.night}`} className={x.closed ? 'x' : !x.free ? 'f' : x.free < r.units ? 'p' : ''} aria-label={`${r.name.en}, ${day(x.night, 'en')}: ${x.closed ? 'closed' : `${x.free} free`}`}>{x.closed ? 'Shut' : x.free || 'Full'}</button>)}
           {Array.from({ length: r.units }, (_, i) => <i key={i} className="lane" style={{ gridRow: i + 2 }} />)}
           {/* Two columns a day: guests arrive in the second half and leave in the first. */}
@@ -83,7 +86,7 @@ export default async function Owner({ searchParams }: PageProps<'/owner'>) {
 
     <section className="band" id="bookings"><div className="head"><h2>Bookings</h2></div>
       {bookings.length > 0 && <nav className="tabs" aria-label="Which bookings">{(Object.keys(VIEWS) as View[]).map(v => <Link key={v} href={`/owner?show=${v}#bookings`} scroll={false} aria-current={v === view ? 'page' : undefined}>{VIEWS[v]}</Link>)}</nav>}
-      {list.filter(b => !waiting.includes(b)).map(b => <Card key={b.id} b={b} />)}
+      {list.filter(b => !waiting.includes(b)).map(b => <Card key={b.id} b={b} rooms={rooms} />)}
       {!bookings.length ? <div className="stack"><p>No bookings yet. They appear here as soon as a guest books on the site.</p>{SITE.demo && <form action={samples}><button className="sec">Add made-up sample bookings</button></form>}</div>
         : !list.some(b => !waiting.includes(b)) && <p>Nothing here{waiting.length > 0 && ' besides the bookings waiting for you above'}.</p>}</section>
   </main></>;

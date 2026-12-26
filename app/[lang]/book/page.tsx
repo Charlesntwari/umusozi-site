@@ -4,14 +4,13 @@ import { availability } from '@/lib/bookings';
 import { pageLang } from '@/lib/page';
 import { payMode } from '@/lib/payments';
 import { dateProblem, usualStay } from '@/lib/rules';
-import { room } from '@/lib/site';
 
 export const generateMetadata = async ({ params }: PageProps<'/[lang]/book'>): Promise<Metadata> => ({ title: (await pageLang(params)).t.check });
 export default async function Book({ params, searchParams }: PageProps<'/[lang]/book'>) {
-  const { lang } = await pageLang(params), q = await searchParams, stay = usualStay();
+  const { lang, c } = await pageLang(params), q = await searchParams, stay = usualStay();
   if (!dateProblem(q.in, q.out)) { stay.in = String(q.in); stay.out = String(q.out); }
-  const r = room(String(q.room)), guests = Number(q.guests);
-  if (Number.isInteger(guests) && guests >= 1 && guests <= 4) stay.guests = guests;
+  const r = c.rooms.find(x => x.id === q.room), guests = Number(q.guests);
+  if (Number.isInteger(guests) && guests >= 1 && guests <= Math.max(...c.rooms.map(x => x.max))) stay.guests = guests;
   if (r) stay.guests = Math.min(stay.guests, r.max);
   return <BookFlow lang={lang} start={stay} startRoom={r?.id ?? null} startStep={q.step === '3' ? 3 : 1} startFree={await availability(stay.in, stay.out)} mode={payMode()} />;
 }

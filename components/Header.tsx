@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Lang } from '@/lib/site';
-import { T } from '@/lib/text';
 import { Logo } from './bits';
+import { useSite } from './Content';
 
 export function Header({ lang }: { lang: Lang }) {
-  const t = T[lang], path = usePathname(), home = path === `/${lang}`, other = lang === 'en' ? 'fr' : 'en';
+  const { t, info } = useSite(), path = usePathname(), home = path === `/${lang}`, other = lang === 'en' ? 'fr' : 'en';
   const bar = useRef<HTMLElement>(null), [over, setOver] = useState(true);
 
   // Over the big photo the header is clear. Past it, it turns solid.
@@ -23,7 +23,7 @@ export function Header({ lang }: { lang: Lang }) {
   }, [path]);
 
   return <header ref={bar} className={home && over ? 'over' : ''}>
-    <Logo href={`/${lang}`} />
+    <Logo href={`/${lang}`} name={info.name} />
     <nav aria-label={t.menu}>{(['rooms', 'location', 'stay'] as const).map(x => <Link key={x} href={`/${lang}/${x}`} aria-current={path === `/${lang}/${x}` ? 'page' : undefined}>{t[x]}</Link>)}</nav>
     {/* A plain link keeps the dates that are in the address. */}
     <a className="btn lang" href={path.replace(/^\/\w+/, '/' + other)} lang={other} aria-label={other === 'fr' ? 'Français' : 'English'} onClick={e => { e.currentTarget.href = location.pathname.replace(/^\/\w+/, '/' + other) + location.search; }}>{other.toUpperCase()}</a>
