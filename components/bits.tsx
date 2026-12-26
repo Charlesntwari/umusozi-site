@@ -23,14 +23,14 @@ export function Letters({ text }: { text: string }) {
 export const Words = ({ text }: { text: string }) => <>{text.split(/(\s+)/).map((w, i) => (w.trim() ? <i key={i} className="w">{w}</i> : w))}</>;
 
 export const RoomInfo = ({ room: r, lang, t }: { room: Room; lang: Lang; t: Text }) => <>
-  <p>{r.text[lang]}</p><p>{r.bed[lang]}. {t.upto} {guestsText(r.max, t)}.</p>
+  {r.text[lang] && <p>{r.text[lang]}</p>}<p>{r.bed[lang] && `${r.bed[lang]}. `}{t.upto} {guestsText(r.max, t)}.</p>
   <p><span className="price">{money(r.price, lang)}</span> {t.per}</p>
   <div><Link className="btn dot" href={`/${lang}/book?room=${r.id}`}>{t.dates}</Link></div>
 </>;
 export function Split({ p, small, lang, title, text, action, to, flip }: { p?: Picture; small?: Picture; lang: Lang; title: string; text: string; action: string; to: string; flip?: boolean }) {
   return <section className={`split ${flip ? 'flip' : ''}`}>
-    <div className="pics" data-p><Photo p={p} lang={lang} /><div className="inset"><Photo p={small} lang={lang} sizes="20vw" /></div></div>
-    <div className="txt2"><h2 className="grow"><Letters text={title} /></h2><p>{text}</p><div><Link className="btn dot" href={`/${lang}/${to}`}>{action}</Link></div></div>
+    <div className="pics" data-p><Photo p={p} lang={lang} />{small && <div className="inset"><Photo p={small} lang={lang} sizes="20vw" /></div>}</div>
+    <div className="txt2"><h2 className="grow"><Letters text={title} /></h2>{text && <p>{text}</p>}{action && <div><Link className="btn dot" href={`/${lang}/${to}`}>{action}</Link></div>}</div>
   </section>;
 }
 export const Logo = ({ href, name, children }: { href: string; name: string; children?: ReactNode }) => <Link className="logo" href={href}>
@@ -49,5 +49,5 @@ const ICONS = [
   'M9 4 3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20', // tours
 ];
 /** The same order as `fac` in lib/text.ts. */
-export const Facilities = ({ items }: { items: string[] }) => <ul className="fac">{items.map((x, i) => <li key={x}><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[i]} /></svg>{x}</li>)}</ul>;
+export const Facilities = ({ items }: { items: string[] }) => <ul className="fac">{items.map((x, i) => x && <li key={x}><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[i]} /></svg>{x}</li>)}</ul>;
 export const Steps = ({ t, at }: { t: Text; at: number }) => <ol className="steps">{t.steps.map((s, i) => <li key={s} className={i < at ? 'on' : ''} aria-current={i === at - 1 ? 'step' : undefined}>{s}</li>)}</ol>;

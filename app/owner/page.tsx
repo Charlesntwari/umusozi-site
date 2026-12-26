@@ -5,11 +5,13 @@ import { ownerData, type Booking, type Status } from '@/lib/bookings';
 import { nightCount, today } from '@/lib/dates';
 import { day, money } from '@/lib/format';
 import { refreshOpen } from '@/lib/payments';
+import type { Content } from '@/lib/content';
 import { SITE, type Room } from '@/lib/site';
 import { published } from '@/lib/store';
 import { T } from '@/lib/text';
 import { logout, samples, toggle } from './actions';
-import { Choices, Login, type Choice } from './Forms';
+import { guestMessage, waNumber } from '@/lib/updates';
+import { Choices, Login, Tell, type Choice } from './Forms';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,21 +37,29 @@ function lanes(stays: Booking[]) {
   });
 }
 
-function Card({ b, rooms }: { b: Booking; rooms: Room[] }) {
+/** Whether the guest knows about the latest change. A new request and a deposit are shown to them on the site itself. */
+function News({ b, c }: { b: Booking; c: Content }) {
+  const message = b.sample ? null : guestMessage(b, c), to = waNumber(b.phone), [status, how] = (b.told ?? '').split(':');
+  if (!message) return null;
+  return <><p className="small soft">{status === b.status ? (how === 'email' ? 'Guest told by email.' : 'Update opened in WhatsApp.') : !['request', 'paid', 'full'].includes(b.status) && b.check_out >= today() && <b>Guest not told yet.</b>}</p>
+    {to && <Tell id={b.id} status={b.status} name={b.ref} href={`https://wa.me/${to}?text=${encodeURIComponent(message.text)}`} />}</>;
+}
+function Card({ b, c }: { b: Booking; c: Content }) {
+  const { rooms } = c;
   return <article className={`bk ${b.status}`} id={b.ref}>
-    <div className="who"><h3>{b.name}</h3><p className="small soft">{b.ref}{b.sample && ', sample'}</p><p className="small"><a href={`tel:${b.phone.replace(/[^+\d]/g, '')}`}>{b.phone}</a><br /><a href={`mailto:${b.email}`}>{b.email}</a></p></div>
+    <div className="who"><h3>{b.name}</h3><p className="small soft">{b.ref}{b.sample && ', sample'}</p><p className="small"><a href={`tel:${b.phone.replace(/[^+\d]/g, '')}`}>{b.phone}</a>{b.email && <><br /><a href={`mailto:${b.email}`}>{b.email}</a></>}</p></div>
     <div><p><b>{day(b.check_in, 'en')} – {day(b.check_out, 'en')}</b></p><p>{rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id}, {nightsText(nightCount(b.check_in, b.check_out), T.en)}, {guestsText(b.guests, T.en)}</p>
       {b.pickup && <p><b>Airport pickup</b></p>}{b.note && <p className="soft">“{b.note}”</p>}</div>
     <div className="paid"><span className={`tag ${b.status}`}>{LABEL[b.status]}</span><p><b>{money(b.total, 'en')}</b></p>
       <span className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (b.paid / (b.total || 1)) * 100)}%` }} /></span>
       <p className="small soft">{money(b.paid, 'en')} {b.status === 'refund_due' ? 'to send back. This site can’t send it for you.' : 'received'}</p></div>
-    <Choices id={b.id} name={b.ref} choices={CHOICES[b.status] ?? []} urgent={WAITING.includes(b.status)} /></article>;
+    <div className="acts"><Choices id={b.id} name={b.ref} choices={CHOICES[b.status] ?? []} urgent={WAITING.includes(b.status)} /><News b={b} c={c} /></div></article>;
 }
 const People = ({ title, list, none, rooms }: { rooms: Room[]; title: string; list: Booking[]; none: string }) => <div className="people"><h2>{title}</h2>
   {list.length ? <ul>{list.map(b => <li key={b.id}><Link href={`/owner?show=all#${b.ref}`}>{b.name}</Link><span>{short(b.room_id, rooms)}, {guestsText(b.guests, T.en)}{b.pickup && ', airport pickup'}</span></li>)}</ul> : <p>{none}</p>}</div>;
 
 export default async function Owner({ searchParams }: PageProps<'/owner'>) {
-  const { rooms, photos, info } = await published();
+  const c = await published(), { rooms, photos, info } = c;
   if (!(await isOwner())) return <main className="gate"><Photo p={photos.hero} lang="en" className="scene" sizes="60vw" decor first />
     <div className="stack"><Logo href="/en" name={info.name} /><h1>Owner’s login</h1>{loginReady() ? <Login /> : <p>Set OWNER_PASSWORD (at least 10 characters) and SESSION_SECRET (at least 32) to turn this page on. The README explains how.</p>}</div></main>;
 
@@ -69,7 +79,7 @@ export default async function Owner({ searchParams }: PageProps<'/owner'>) {
         <People rooms={rooms} title="Arriving today" list={sure.filter(b => b.check_in === now)} none="Nobody arrives today." />
         <People rooms={rooms} title="Leaving today" list={sure.filter(b => b.check_out === now)} none="Nobody leaves today." /></div></section>
 
-    {waiting.length > 0 && <section className="band"><div className="head"><h2>Waiting for you</h2><p>{counts.requests > 0 ? 'A request doesn’t hold the room until you confirm it.' : 'Send these guests their money back.'}</p></div>{waiting.map(b => <Card key={b.id} b={b} rooms={rooms} />)}</section>}
+    {waiting.length > 0 && <section className="band"><div className="head"><h2>Waiting for you</h2><p>{counts.requests > 0 ? 'A request doesn’t hold the room until you confirm it.' : 'Send these guests their money back.'}</p></div>{waiting.map(b => <Card key={b.id} b={b} c={c} />)}</section>}
 
     <section className="band" id="nights"><div className="head"><h2>Next 14 nights</h2><p>The numbers are rooms still free. Tap one to close or reopen that night. The bars are your guests.</p></div>
       <form action={toggle} className="board" tabIndex={0} role="region" aria-label="Calendar"><div className="sheet">
@@ -86,7 +96,7 @@ export default async function Owner({ searchParams }: PageProps<'/owner'>) {
 
     <section className="band" id="bookings"><div className="head"><h2>Bookings</h2></div>
       {bookings.length > 0 && <nav className="tabs" aria-label="Which bookings">{(Object.keys(VIEWS) as View[]).map(v => <Link key={v} href={`/owner?show=${v}#bookings`} scroll={false} aria-current={v === view ? 'page' : undefined}>{VIEWS[v]}</Link>)}</nav>}
-      {list.filter(b => !waiting.includes(b)).map(b => <Card key={b.id} b={b} rooms={rooms} />)}
+      {list.filter(b => !waiting.includes(b)).map(b => <Card key={b.id} b={b} c={c} />)}
       {!bookings.length ? <div className="stack"><p>No bookings yet. They appear here as soon as a guest books on the site.</p>{SITE.demo && <form action={samples}><button className="sec">Add made-up sample bookings</button></form>}</div>
         : !list.some(b => !waiting.includes(b)) && <p>Nothing here{waiting.length > 0 && ' besides the bookings waiting for you above'}.</p>}</section>
   </main></>;

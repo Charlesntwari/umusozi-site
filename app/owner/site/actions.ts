@@ -3,9 +3,9 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { isOwner } from '@/lib/auth';
-import { FIELDS, check, isTwo, readBanner, type Changes } from '@/lib/content';
+import { FIELDS, SWITCHES, check, covers, isTwo, readBanner, type Changes } from '@/lib/content';
 import { PREVIEW } from '@/lib/page';
-import { LANGS } from '@/lib/site';
+import { LANGS, ROOMS } from '@/lib/site';
 import * as store from '@/lib/store';
 
 export interface Reply { ok?: true; text?: string; errors?: Record<string, string> }
@@ -28,14 +28,22 @@ const after = (s: store.Saved, done: string): Reply => (s === 'ok' ? { ok: true,
 export async function save(form: FormData): Promise<Reply> {
   return owner(async () => {
     const next: Changes = {}, errors: Record<string, string> = {};
-    for (const f of FIELDS) {
-      if (!form.has(isTwo(f) ? `${f.path}|en` : f.path)) continue;
+    const here = FIELDS.filter(f => form.has(isTwo(f) ? `${f.path}|en` : f.path)), empty = (f: (typeof FIELDS)[number]) => (isTwo(f) ? LANGS.every(l => !text(form, `${f.path}|${l}`).trim()) : !text(form, f.path).trim());
+    // A box that isn't ticked sends nothing, so the form also lists every switch it has.
+    const switches = form.getAll('switch').map(String).filter(k => SWITCHES.includes(k)), on = form.getAll('on').map(String), off = new Set(switches.filter(k => !on.includes(k)));
+    const emptied = here.filter(f => f.sw && !off.has(f.sw) && empty(f));
+    for (const f of emptied) off.add(f.sw!);
+    if (ROOMS.every(r => off.has(`room.${r.id}`))) return { text: 'Not saved yet. Keep at least one kind of room on the site.' };
+    for (const k of switches) next[`off.${k}`] = off.has(k) ? 1 : 0;
+    for (const f of here) {
+      // Hidden and empty: keep the old words for when it is shown again.
+      if (empty(f) && [...off].some(k => !k.startsWith('photo.') && covers(k, f.path))) continue;
       const r = check(f.path, isTwo(f) ? both(form, f.path) : text(form, f.path));
       if ('value' in r) next[f.path] = r.value;
       else for (const [l, e] of Object.entries(r.errors)) errors[l === 'one' ? f.path : `${f.path}|${l}`] = e;
     }
     if (Object.keys(errors).length) return { ...FIX, errors };
-    return after(await store.saveDraft(next, rev(form), form.getAll('right').map(String)), 'Saved. Guests see it once you publish.');
+    return after(await store.saveDraft(next, rev(form), form.getAll('right').map(String)), emptied.length ? 'Saved. What you left empty is hidden, and its old words are kept.' : 'Saved. Guests see it once you publish.');
   });
 }
 export async function publish(form: FormData): Promise<Reply> { return owner(async () => after(await store.publish(rev(form)), 'Published. Guests see it now.')); }

@@ -2,8 +2,9 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { isOwner, signIn, signOut } from '@/lib/auth';
-import { getBooking, moveBooking, toggleNight, type Status } from '@/lib/bookings';
+import { getBooking, markTold, moveBooking, toggleNight, type Status } from '@/lib/bookings';
 import { getDb } from '@/lib/db';
+import { notifyGuest } from '@/lib/notify';
 import { addSamples } from '@/lib/samples';
 import { SITE } from '@/lib/site';
 import { published } from '@/lib/store';
@@ -22,11 +23,18 @@ export async function logout() { await signOut(); redirect('/owner'); }
 export async function move(_: string, form: FormData): Promise<string> {
   await guard();
   const id = text(form, 'id'), result = await moveBooking(id, text(form, 'to') as Status);
+  if (result === 'ok') await notifyGuest((await getBooking(id))!);
   revalidatePath('/owner');
   if (result === 'ok') return '';
   if (result === 'stale') return 'This booking has changed since you opened the page. Check it again.';
   const b = await getBooking(id);
   return `${b?.ref} can’t be confirmed: no ${(await published()).rooms.find(r => r.id === b?.room_id)?.name.en} is free on every night.`;
+}
+/** The owner opened WhatsApp with the update in it. Whether they pressed send there, the site can't see. */
+export async function told(id: string, status: Status) {
+  await guard();
+  await markTold(String(id), String(status) as Status, 'whatsapp');
+  revalidatePath('/owner');
 }
 export async function toggle(form: FormData) {
   await guard();

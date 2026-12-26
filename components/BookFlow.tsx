@@ -16,7 +16,7 @@ type Notice = 'newPrice' | 'gone' | 'busy' | 'offline' | 'roomBad';
 interface Props { lang: Lang; start: Stay; startRoom: string | null; startStep: Step; startFree: Free | null; mode: PayMode }
 
 export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }: Props) {
-  const { t, rooms, photos, preview } = useSite(), router = useRouter();
+  const { t, rooms, photos, preview, off } = useSite(), asks = (what: string) => !off.includes(`ask.${what}`), router = useRouter();
   const [step, setStep] = useState<Step>(1), [stay, setStay] = useState(start), [roomId, setRoom] = useState(startRoom);
   const [free, setFree] = useState(startFree), [draft, setDraft] = useState<Draft>(EMPTY), [bad, setBad] = useState<Field[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null), [sending, setSending] = useState(false);
@@ -29,7 +29,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
     const d = loadDraft();
     if (mode !== 'simulated') d.net = 'mtn';
     setDraft(d);
-    if (startStep > 1 && startRoom) setStep(contactProblems(d).length ? 2 : startStep);
+    if (startStep > 1 && startRoom) setStep(contactProblems(d, off).length ? 2 : startStep);
   }, [mode, startRoom, startStep]);
 
   const edit = (change: Partial<Draft>) => { const d = { ...draft, ...change }; setDraft(d); saveDraft(d); setBad([]); };
@@ -56,7 +56,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
     if (!dateProblem(s.in, s.out)) history.replaceState(null, '', `?${new URLSearchParams({ in: s.in, out: s.out, guests: String(s.guests), ...(roomId && { room: roomId }) })}`);
   };
   const pick = (id: string) => { setRoom(id); history.replaceState(null, '', `?${new URLSearchParams({ room: id, in: stay.in, out: stay.out, guests: String(stay.guests) })}`); go(2); };
-  const details = (e: FormEvent) => { e.preventDefault(); const errors = contactProblems(draft); if (errors.length) setBad(errors); else go(3); };
+  const details = (e: FormEvent) => { e.preventDefault(); const errors = contactProblems(draft, off); if (errors.length) setBad(errors); else go(3); };
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -72,7 +72,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
       else if (body.why === 'newPrice') { setNotice('newPrice'); router.refresh(); }
       else if (body.errors?.includes('momo')) setBad(['momo']);
       else if (body.errors?.some(x => x === 'dates' || x === 'room')) go(1, 'roomBad');
-      else if (body.errors) { go(2); setBad(body.errors); }
+      else if (body.errors) { go(2); setBad(body.errors); router.refresh(); } // the owner may have changed what the form asks
       else setNotice('offline');
     } catch { setNotice('offline'); }
     setSending(false);
@@ -87,12 +87,12 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
   const message = <p className="err" role="alert">{notice ? t[notice] : ''}</p>;
 
   if (step === 1 || !room || problem) return <section className="band"><Steps t={t} at={1} /><div className="stack" key="1">
-    <h1 ref={title} tabIndex={-1}>{t.b1}</h1><p>{t.roomsP}</p>{message}
+    <h1 ref={title} tabIndex={-1}>{t.b1}</h1>{t.roomsP && <p>{t.roomsP}</p>}{message}
     <div className="dates"><Dates lang={lang} stay={stay} change={changeStay} /></div>
     <div aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : rooms.map(r => {
       const small = r.max < stay.guests, left = free?.[r.id], no = small || left === 0;
       return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo p={photos[r.id]} lang={lang} sizes="(max-width: 600px) 100vw, 260px" />
-        <div><h3>{r.name[lang]}</h3><p>{r.bed[lang]}</p><p className="soft small">{small ? `${t.small} ${r.max}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
+        <div><h3>{r.name[lang]}</h3>{r.bed[lang] && <p>{r.bed[lang]}</p>}<p className="soft small">{small ? `${t.small} ${r.max}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
         <div className="r"><span><b className="price">{money(r.price * n, lang)}</b><br /><span className="soft small">{nightsText(n, t)}</span></span>
           {!no && <button type="button" disabled={!left} className={roomId === r.id ? 'pri' : 'sec'} onClick={() => pick(r.id)} aria-label={`${t.choose} ${r.name[lang]}`}>{t.choose}</button>}</div></div>;
     })}</div></div></section>;
@@ -102,9 +102,9 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
     {SITE.demo && <><p className="soft small">{t.noreal}</p><div><button type="button" className="sec" onClick={() => edit({ name: 'Alex Sample', phone: '+250 780 000 000', email: 'alex@example.com', note: lang === 'fr' ? 'Arrivée vers 19 h' : 'Arriving around 7 PM', pickup: true, momo: draft.net === 'mtn' ? '078 000 0000' : '072 000 0000' })}>{t.sample}</button></div></>}
     <form className="stack" onSubmit={details} noValidate>
       {field('name', t.name, { autoComplete: 'name' })}
-      <div className="two" style={{ gap: 14 }}>{field('phone', t.phone, { type: 'tel', autoComplete: 'tel' })}{field('email', t.email, { type: 'email', autoComplete: 'email' })}</div>
-      <label>{t.req}<textarea rows={2} maxLength={1000} placeholder={t.reqPh} value={draft.note} onChange={e => edit({ note: e.target.value })} /></label>
-      <label className="chk"><input type="checkbox" checked={draft.pickup} onChange={e => edit({ pickup: e.target.checked })} />{t.pickup}</label>
+      <div className={asks('email') ? 'two' : 'stack'} style={{ gap: 14 }}>{field('phone', t.phone, { type: 'tel', autoComplete: 'tel' })}{asks('email') && field('email', t.email + (asks('must') ? '' : lang === 'fr' ? ' (facultatif)' : ' (optional)'), { type: 'email', autoComplete: 'email' })}</div>
+      {asks('note') && <label>{t.req}<textarea rows={2} maxLength={1000} placeholder={t.reqPh} value={draft.note} onChange={e => edit({ note: e.target.value })} /></label>}
+      {asks('pickup') && <label className="chk"><input type="checkbox" checked={draft.pickup} onChange={e => edit({ pickup: e.target.checked })} />{t.pickup}</label>}
       <div className="row"><button className="pri">{t.cont}</button><button type="button" className="txt" onClick={() => go(1)}>{t.back}</button></div>
     </form></>;
   else form = <form className="stack" onSubmit={send} noValidate>{message}

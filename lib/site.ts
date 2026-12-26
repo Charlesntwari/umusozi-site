@@ -5,20 +5,22 @@ export type Lang = 'en' | 'fr';
 export const LANGS: Lang[] = ['en', 'fr'];
 export const isLang = (l: string): l is Lang => l === 'en' || l === 'fr';
 type Both<T = string> = Record<Lang, T>;
-export interface Room { id: string; units: number; max: number; price: number; size: number; name: Both; bed: Both; text: Both; has: Both<string[]> }
+export interface Room { id: string; units: number; max: number; price: number; size: number; name: Both; bed: Both; text: Both; has: Both<string[]>; off?: boolean }
 export interface Photo { src: string; alt: Both; by: string; from: string; url: string }
 
 export const INFO = {
   name: 'Umusozi Guesthouse',
-  area: 'Kiyovu, Kigali',
+  area: 'Kiyovu, Kigali',              // also the place shown on the map
   phone: '+250 700 000 000',           // placeholder, not a working number
   email: 'stay@umusozi.example',       // placeholder, .example never receives mail
-  whatsapp: '',                        // digits only, such as 250788123456. Empty shows a preview instead.
+  whatsapp: '250786207360',            // digits only, with the country code. Empty: no WhatsApp buttons.
   reception: { en: 'Every day, 7 AM to 9 PM', fr: 'Tous les jours, de 7 h à 21 h' } as Both, // GUESS
   airportMin: 25,                      // GUESS, minutes to the airport
   cityMin: 10,
 };
 export type Info = typeof INFO;
+/** The rooms guests can choose. The owner can take a kind of room off the site. */
+export const offered = (rooms: Room[]) => rooms.filter(r => !r.off);
 export const SITE = {
   demo: true,                          // shows the demo notices. Turn off for a real client.
   depositRate: 0.30,

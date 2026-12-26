@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import { Logo } from '@/components/bits';
 import { isOwner } from '@/lib/auth';
 import { busiest } from '@/lib/bookings';
-import { FIELDS, LINKS, PAGES, PHOTO_NAMES, bannerState, merge, type Banner } from '@/lib/content';
+import { EXTRA, FIELDS, LINKS, PAGES, PARTS, PHOTO_NAMES, bannerState, merge, type Banner } from '@/lib/content';
 import { day } from '@/lib/format';
 import { ROOMS } from '@/lib/site';
 import { banners, notReady, published, readDraft, versions } from '@/lib/store';
 import { THEMES } from '@/lib/themes';
 import { logout } from '../actions';
-import { BannerForm, BannerMoves, Desk, Edit, Looks, PhotoRow, Restore, Row, type Shown } from './Forms';
+import { BannerForm, BannerMoves, Desk, Edit, Looks, PhotoRow, Restore, Row, Switch, type Shown } from './Forms';
 
 const TABS = { colours: 'Colours', texts: 'Texts', rooms: 'Rooms', photos: 'Photos', contact: 'Contact', banners: 'Banners', history: 'History' } as const;
 type Tab = keyof typeof TABS;
@@ -24,33 +24,34 @@ export default async function Website({ searchParams }: PageProps<'/owner/site'>
   const top = <header><Logo href="/en" name={info.name} /><nav aria-label="Owner’s page"><a href="/owner">Bookings</a><a href="/owner/site" aria-current="page">Website</a></nav><form action={logout}><button className="txt">Log out</button></form></header>;
   if (!draft) return <>{top}<main className="desk"><section className="band stack"><h1>One step left</h1><p>The database doesn’t have the tables for these pages yet. Run supabase/migrations/0002_site.sql in the Supabase SQL editor. On your own computer, stop the site and start it again.</p></section></main></>;
 
-  const { data, rev, changed } = draft, c = merge(data.values);
+  const { data, rev, changed } = draft, c = merge(data.values, true), hidden = (k: string) => c.off.includes(k);
   // Forms get plain data only: the read and write functions of a field stay on the server.
-  const shown = (group: string): Shown[] => FIELDS.filter(f => f.group === group).map(({ get, set: _, ...f }) => ({ ...f, value: get(c), stale: data.stale[f.path] }));
+  const shown = (group: string): Shown[] => FIELDS.filter(f => f.group === group).map(({ get, set: _, ...f }) => ({ ...f, value: get(c), stale: data.stale[f.path], off: !!f.sw && hidden(f.sw) }));
   const old = (group: string) => FIELDS.filter(f => f.group === group && data.stale[f.path]).length;
-  const rows = (group: string) => shown(group).map(f => <Row key={f.path} f={f} />);
+  const rows = (group: string) => shown(group).map(f => <Row key={f.path + f.off} f={f} />);
+  const parts = (page: string) => PARTS[page] && <fieldset className="parts"><legend>{page === 'booking' ? 'What the booking form asks' : 'Show these parts'}</legend>{page === 'booking' && <p className="small soft">Guests always give a name and a phone number, so you can answer them. If you stop offering a pickup, also hide the texts that mention it.</p>}{Object.entries(PARTS[page]).map(([k, label]) => <Switch key={k} k={k} off={hidden(k)} label={label} />)}</fieldset>;
 
   let body: ReactNode, form = true;
   if (tab === 'colours') body = <><Head title="Colours">These change the guest site and your own pages.</Head><Edit><Looks themes={THEMES} theme={c.theme} mode={c.mode} /></Edit></>;
   else if (tab === 'texts') {
     const page = typeof q.page === 'string' && Object.hasOwn(PAGES, q.page) ? (q.page as keyof typeof PAGES) : 'home';
-    body = <><Head title="Texts">Keep words in curly brackets, such as {'{a}'}. The site fills them in.</Head>
+    body = <><Head title="Texts">Keep words in curly brackets, such as {'{a}'}. The site fills them in. Untick or empty what you don’t need: it disappears from the site, and its words are kept.</Head>
       <nav className="tabs" aria-label="Which texts">{Object.entries(PAGES).map(([k, [name]]) => <a key={k} href={`/owner/site?tab=texts&page=${k}`} aria-current={k === page ? 'page' : undefined}>{name}{old(k) > 0 && <span className="count" aria-label={`, ${old(k)} to check`}>{old(k)}</span>}</a>)}</nav>
-      <Edit key={page}>{rows(page)}</Edit></>;
+      <Edit key={page}>{parts(page)}{rows(page)}</Edit></>;
   } else if (tab === 'rooms') {
     const taken = await busiest();
-    body = <><Head title="Rooms">Prices and room numbers count from the moment you publish.</Head><Edit>{ROOMS.map(({ id }) => {
+    body = <><Head title="Rooms">Prices and room numbers count from the moment you publish. Untick or empty what you don’t need.</Head><Edit>{ROOMS.map(({ id }) => {
       const r = c.rooms.find(x => x.id === id)!, b = taken[id], [two, one] = [shown(`room.${id}`).filter(f => typeof f.value === 'object'), shown(`room.${id}`).filter(f => typeof f.value !== 'object')];
-      return <section key={id} className="group"><h2>{r.name.en}</h2>{b && b.taken > r.units && <p className="warn">{b.taken} of these rooms are already booked on {day(b.night, 'en')}, but only {r.units} would exist. Those guests keep their booking, so find them another room.</p>}
-        <div className="nums">{one.map(f => <Row key={f.path} f={f} />)}</div>{two.map(f => <Row key={f.path} f={f} />)}</section>;
+      return <section key={id} className="group"><h2>{r.name.en}</h2><Switch k={`room.${id}`} off={hidden(`room.${id}`)} label="Offer this room. Guests who already booked it keep their booking" />{b && b.taken > r.units && <p className="warn">{b.taken} of these rooms are already booked on {day(b.night, 'en')}, but only {r.units} would exist. Those guests keep their booking, so find them another room.</p>}
+        <div className="nums">{one.map(f => <Row key={f.path + f.off} f={f} />)}</div>{two.map(f => <Row key={f.path + f.off} f={f} />)}</section>;
     })}</Edit></>;
   } else if (tab === 'photos') body = <><Head title="Photos">Wide photos work best. Only use photos you took or may use.</Head><Edit>{Object.entries(PHOTO_NAMES).map(([id, title]) => {
     const [src, alt, ...credit] = shown(`photo.${id}`);
-    return <PhotoRow key={id} id={id} title={title} src={String(src!.value)} alt={alt!} credit={credit} />;
+    return <PhotoRow key={id} id={id} title={title} src={String(src!.value)} alt={alt!} credit={credit} extra={EXTRA.includes(id) ? <Switch k={`photo.${id}`} off={hidden(`photo.${id}`)} /> : null} />;
   })}</Edit></>;
   else if (tab === 'contact') {
     const all = shown('contact'), near = all.filter(f => f.path.startsWith('near.')), rest = all.filter(f => !near.includes(f));
-    body = <><Head title="Contact">Shown in the footer, on the Location page and behind the WhatsApp button.</Head><Edit><div className="nums wideish">{rest.filter(f => typeof f.value !== 'object').map(f => <Row key={f.path} f={f} />)}</div>{rest.filter(f => typeof f.value === 'object').map(f => <Row key={f.path} f={f} />)}
+    body = <><Head title="Contact">Shown in the footer, on the Location page and behind the WhatsApp button. Untick or empty what you don’t need.</Head><Edit><div className="nums wideish">{rest.filter(f => typeof f.value !== 'object').map(f => <Row key={f.path + f.off} f={f} />)}</div>{rest.filter(f => typeof f.value === 'object').map(f => <Row key={f.path + f.off} f={f} />)}
       <section className="group"><h2>Places nearby</h2>{near.map(f => <Row key={f.path} f={f} />)}</section></Edit></>;
   } else if (tab === 'banners') {
     const list = await banners(), found = list.find(b => b.id === q.edit), b = found?.draft ?? (q.edit === 'new' ? EMPTY : null);

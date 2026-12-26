@@ -63,10 +63,13 @@ function One({ name, label, value, max, long, lines, type = 'text', help, lang }
 /** English beside French. */
 const Pair = ({ name, value, max, long, lines }: { name: string; value: Both; max: number; long?: boolean; lines?: boolean }) => <div className="pair">{LANGS.map(l => <One key={l} name={`${name}|${l}`} label={NAMES[l]} lang={l} value={value[l]} {...{ max, long, lines }} />)}</div>;
 
-export type Shown = Field & { value: Value; stale?: Lang };
+/** Shows or hides something on the site. The hidden field tells the server the box was there, even when it isn't ticked. */
+export const Switch = ({ k, off, label = 'Show on the site', say }: { k: string; off: boolean; label?: string; say?: string }) => <div className="show"><input type="hidden" name="switch" value={k} /><label className="chk"><input type="checkbox" name="on" value={k} defaultChecked={!off} />{label}{say && <span className="sr">: {say}</span>}</label></div>;
+export type Shown = Field & { value: Value; stale?: Lang; off?: boolean };
 export function Row({ f }: { f: Shown }) {
-  if (typeof f.value !== 'object') return <One name={f.path} label={f.label} value={String(f.value)} max={f.max} type={f.kind === 'int' ? 'number' : f.kind === 'email' ? 'email' : 'text'} help={f.help} />;
-  return <fieldset className="field"><legend>{f.label}{f.stale && <span className="tag held">{NAMES[f.stale]} may need updating</span>}</legend>{f.help && <p className="small soft">{f.help}</p>}
+  const sw = f.sw && <Switch k={f.sw} off={!!f.off} say={f.label.replace(/: title$/, '')} />;
+  if (typeof f.value !== 'object') return <div className="solo"><One name={f.path} label={f.label} value={String(f.value)} max={f.max} type={f.kind === 'int' ? 'number' : f.kind === 'email' ? 'email' : 'text'} help={f.help} />{sw}</div>;
+  return <fieldset className="field"><legend>{f.label}{f.stale && <span className="tag held">{NAMES[f.stale]} may need updating</span>}</legend>{sw}{f.help && <p className="small soft">{f.help}</p>}
     <Pair name={f.path} value={f.value} max={f.max} long={f.max > 120} lines={f.kind === 'lines'} />
     {f.stale && <label className="chk"><input type="checkbox" name="right" value={f.path} />The {NAMES[f.stale]} is still correct</label>}</fieldset>;
 }
@@ -98,9 +101,9 @@ function Picker({ name, label, src, onNew }: { name: string; label: string; src:
     <p className="err" role="alert">{error}</p></div>;
 }
 /** A new photo needs its own description and credit, so the old ones are cleared. */
-export function PhotoRow({ id, title, src, alt, credit }: { id: string; title: string; src: string; alt: Shown; credit: Shown[] }) {
+export function PhotoRow({ id, title, src, alt, credit, extra }: { id: string; title: string; src: string; alt: Shown; credit: Shown[]; extra: ReactNode }) {
   const [fresh, setFresh] = useState(false), v = (f: Shown): Shown => (fresh ? { ...f, stale: undefined, value: typeof f.value === 'object' ? { en: '', fr: '' } : '' } : f);
-  return <section className="shot"><h2>{title}</h2><Picker name={`photo.${id}.src`} label={title} src={src} onNew={() => setFresh(true)} />
+  return <section className="shot"><h2>{title}</h2>{extra}<Picker name={`photo.${id}.src`} label={title} src={src} onNew={() => setFresh(true)} />
     <div className="stack" key={String(fresh)}><Row f={v(alt)} /><details open={fresh}><summary>Credit, if the photographer asks for one</summary><div className="stack">{credit.map(f => <Row key={f.path} f={v(f)} />)}</div></details></div></section>;
 }
 

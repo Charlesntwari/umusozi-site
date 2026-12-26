@@ -20,10 +20,12 @@ export function momoNumber(raw: string, net: Network): string | null {
   const n = raw.replace(/[\s-]/g, '').replace(/^(\+|00)?250/, '0');
   return (net === 'mtn' ? /^07[89]\d{7}$/ : /^07[23]\d{7}$/).test(n) ? n : null;
 }
-export function contactProblems(c: { name: string; phone: string; email: string }): Field[] {
+/** off: what the owner switched off, from the site's content. The phone number is always needed, so the guesthouse can answer. */
+export function contactProblems(c: { name: string; phone: string; email: string }, off: string[] = []): Field[] {
   const bad: Field[] = [];
   if (!c.name.trim()) bad.push('name');
   if (c.phone.replace(/\D/g, '').length < 9) bad.push('phone');
-  if (!/^\S+@\S+\.\S+$/.test(c.email.trim())) bad.push('email');
+  const email = c.email.trim(), needed = !off.includes('ask.must');
+  if (!off.includes('ask.email') && (email || needed) && !/^\S+@\S+\.\S+$/.test(email)) bad.push('email');
   return bad;
 }

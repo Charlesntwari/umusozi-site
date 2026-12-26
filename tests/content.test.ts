@@ -2,10 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { busiest, createBooking, freeFor, readInput, type BookingInput } from '@/lib/bookings';
-import { FIELDS, PAGES, bannerState, change, check, defaultOf, merge, readBanner, readSay, sayText, NOTHING, type Banner } from '@/lib/content';
+import { FIELDS, PAGES, SWITCHES, bannerState, change, check, defaultOf, merge, readBanner, readSay, sayText, NOTHING, type Banner } from '@/lib/content';
 import { addDays, today } from '@/lib/dates';
 import { embedded, getDb, setDb } from '@/lib/db';
-import { INFO, ROOMS } from '@/lib/site';
+import { INFO, ROOMS, offered } from '@/lib/site';
 import * as store from '@/lib/store';
 import { T } from '@/lib/text';
 import { ERROR, THEMES, type Theme } from '@/lib/themes';
@@ -17,7 +17,7 @@ describe('rules', () => {
   test('every text can be edited, and the starting values pass their own checks', () => {
     const listed = Object.values(PAGES).flatMap(([, k]) => Object.keys(k));
     // Notices that only show on the demo or in MTN's test environment, and three lines no page uses.
-    const demo = ['demo', 'owner', 'stock', 'revH', 'revP', 'locN', 'aboutN', 'placeholder', 'sample', 'noreal', 'sim', 'pin', 'ownerGets', 'seeOwner', 'waP', 'test', 'ownerLogin', 'guest', 'h1', 'down'];
+    const demo = ['demo', 'owner', 'stock', 'revH', 'revP', 'locN', 'aboutN', 'placeholder', 'sample', 'noreal', 'sim', 'pin', 'ownerGets', 'seeOwner', 'test', 'ownerLogin', 'guest', 'h1', 'down'];
     expect(Object.keys(T.en).filter(k => !listed.includes(k)).sort()).toEqual(demo.sort());
     expect(FIELDS.filter(f => !('value' in check(f.path, defaultOf(f.path)))).map(f => f.path)).toEqual([]);
     expect(merge({}).text).toEqual(T); expect(merge({}).info).toEqual(INFO); expect(merge({}).rooms).toEqual(ROOMS);
@@ -40,6 +40,21 @@ describe('rules', () => {
     expect(change(one, { 'text.rooms': { en: 'Our rooms', fr } }).stale).toEqual({ 'text.rooms': 'fr' });
     expect(change(one, { 'text.rooms': { en: 'Our rooms', fr: 'Nos chambres' } }).stale).toEqual({}); expect(change(one, {}, ['text.rooms']).stale).toEqual({});
     expect(change(one, { 'text.rooms': { en: T.en.rooms, fr } })).toEqual(NOTHING);
+  });
+  test('hidden fields are empty for guests, and keep their words for the owner', () => {
+    const values = { 'text.sub': { en: 'Mine', fr: 'Le mien' }, 'off.text.sub': 1, 'off.text.facts.1': 1, 'off.text.say': 1, 'off.info.phone': 1, 'off.room.deluxe': 1, 'off.room.family.size': 1, 'off.room.family.has': 1, 'off.photo.viewSmall': 1, 'off.part.map': 1 };
+    const c = merge(values), mine = merge(values, true);
+    expect([c.text.en.sub, c.text.fr.facts[1], c.text.en.facts[2], c.text.en.say, c.info.phone, c.rooms[2]!.size, c.rooms[2]!.has.en, c.photos.viewSmall, c.photos.view?.src]).toEqual(['', ['', ''], T.en.facts[2], [], '', 0, [], undefined, merge({}).photos.view!.src]);
+    expect(offered(c.rooms).map(r => r.id)).toEqual(['standard', 'family']); expect(c.off).toContain('part.map');
+    expect([mine.text.en.sub, mine.info.phone, mine.rooms[2]!.size, offered(mine.rooms).length]).toEqual(['Mine', INFO.phone, 32, 3]);
+    expect(offered(merge(Object.fromEntries(ROOMS.map(r => [`off.room.${r.id}`, 1]))).rooms)).toHaveLength(3); expect(change({ values, stale: {} }, { 'off.text.sub': 0 }).values).not.toHaveProperty('off.text.sub');
+    for (const k of SWITCHES) expect(() => merge({ [`off.${k}`]: 1 }), k).not.toThrow(); expect(check('off.text.sub', 'yes')).toHaveProperty('errors'); expect(check('off.room.family.price', 1)).toHaveProperty('errors');
+  });
+  test('the booking form only asks what the owner wants', () => {
+    const body = { room: 'family', in: A, out: B, guests: 2, name: 'Alex', phone: '+250 780 000 000', email: '', note: 'Late', pickup: true, pay: 'later' }, ask = (off: string[], over = {}) => readInput({ ...body, ...over }, ROOMS, off);
+    expect(ask([])).toEqual({ errors: ['email'] }); expect(ask(['ask.must'])).toHaveProperty('input'); expect(ask(['ask.must'], { email: 'x' })).toEqual({ errors: ['email'] });
+    expect(ask(['ask.email', 'ask.note', 'ask.pickup'], { email: 'x' })).toMatchObject({ input: { email: '', note: '', pickup: false } }); expect(ask(['ask.email'], { phone: '' })).toEqual({ errors: ['phone'] });
+    expect(readInput({ ...body, email: 'a@b.rw' }, ROOMS.map(r => ({ ...r, off: true })))).toEqual({ errors: ['room'] });
   });
   test('banner dates include both ends, in Kigali time', () => {
     const b = { from: '2027-01-02', to: '2027-01-05' };
@@ -93,6 +108,10 @@ describe('saving', () => {
     const later = (await store.saveBanner(null, make({ from: A })))!; await store.publishBanner(later); expect((await store.activeBanners(false)).strip?.text.en).toBe('Hi');
     await store.hideBanner(id); expect((await store.activeBanners(false)).strip).toBeUndefined(); await store.deleteBanner(id); expect(await store.saveBanner(id, make({}))).toBeNull();
   });
+  test('guests who give no email address do not count as one person', async () => {
+    const pays = (i: number) => createBooking({ ...input({ in: addDays(today(), 3 + i), out: addDays(today(), 4 + i), phone: `+250 780 000 00${i}` }), email: '' }, 'simulated');
+    for (let i = 0; i < 7; i++) expect((await pays(i)).booking.status).toBe('request');
+  });
   test('photos come back exactly as sent', async () => {
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, ...Array.from({ length: 500 }, (_, i) => i % 256)]), r = await store.saveImage(bytes); if ('error' in r) throw new Error(r.error);
     const back = await store.getImage(r.src.split('/').pop()!); expect(back!.type).toBe('image/jpeg'); expect([...back!.bytes]).toEqual([...bytes]); expect(await store.getImage('x')).toBeNull();
@@ -117,4 +136,4 @@ test('a database made before the Website pages is upgraded, and keeps its bookin
   const db = await embedded(dir); setDb(db);
   expect(await db.query('select 1 from login_attempts')).toHaveLength(1); expect((await store.readDraft()).rev).toBe(0); expect(await store.saveDraft({ 'info.area': 'X' }, 0)).toBe('ok');
   await rm(dir, { recursive: true, force: true }).catch(() => {});
-});
+}, 30_000); // starts two databases on disk

@@ -1,7 +1,7 @@
 import { getDb } from './db';
 import { freeFor, getBooking, lockRoom, releaseExpired, roomNow, type Booking } from './bookings';
 import { MomoRejected, checkPayment, momoIsTest, momoReady, requestToPay, type Outcome } from './momo';
-import { notifyOwner } from './notify';
+import { notifyGuest, notifyOwner } from './notify';
 import type { PayMode } from './rules';
 import { SITE } from './site';
 
@@ -41,7 +41,9 @@ export async function settle(paymentId: string, outcome: Outcome): Promise<void>
     await q('update bookings set status = $2::booking_status, paid = paid + $3::int where id = $1', [b!.id, room ? 'paid' : 'refund_due', p.amount]);
     return b!.id;
   });
-  if (paidFor) await notifyOwner((await getBooking(paidFor))!);
+  if (!paidFor) return;
+  const b = (await getBooking(paidFor))!;
+  await Promise.all([notifyOwner(b), notifyGuest(b)]);
 }
 
 /** Asks MTN about one payment. Used by the guest's waiting page and by MTN's callback. */

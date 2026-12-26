@@ -9,6 +9,7 @@ export interface Booking {
   id: string; ref: string; room_id: string; check_in: string; check_out: string; guests: number;
   name: string; phone: string; email: string; note: string; pickup: boolean; lang: Lang;
   total: number; deposit: number; paid: number; status: Status; hold_until: Date | null; sample: boolean; created_at: Date;
+  told?: string | null; // the last update the guest got, such as 'confirmed:email'
 }
 export interface BookingInput {
   room: string; in: string; out: string; guests: number; name: string; phone: string; email: string; note: string;
@@ -45,20 +46,20 @@ export async function availability(from: string, to: string): Promise<Record<str
 }
 
 /** Checks everything the browser sends. Prices never come from the browser. */
-export function readInput(body: unknown, rooms: Room[]): { input: BookingInput } | { errors: Field[] } {
+export function readInput(body: unknown, rooms: Room[], off: string[] = []): { input: BookingInput } | { errors: Field[] } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const text = (k: string, max: number) => (typeof b[k] === 'string' ? (b[k] as string).trim().slice(0, max) : '');
   const net: Network = b.net === 'airtel' ? 'airtel' : 'mtn';
   const input: BookingInput = {
     room: text('room', 40), in: text('in', 10), out: text('out', 10), guests: Number(b.guests), name: text('name', 120), phone: text('phone', 40),
-    email: text('email', 200), note: text('note', 1000), pickup: b.pickup === true, lang: isLang(String(b.lang)) ? (b.lang as Lang) : 'en',
+    email: off.includes('ask.email') ? '' : text('email', 200), note: off.includes('ask.note') ? '' : text('note', 1000), pickup: b.pickup === true && !off.includes('ask.pickup'), lang: isLang(String(b.lang)) ? (b.lang as Lang) : 'en',
     pay: b.pay === 'now' ? 'now' : 'later', net, momo: momoNumber(text('momo', 30), net) ?? '',
     seen: typeof b.seen === 'number' ? b.seen : null,
   };
   const r = rooms.find(x => x.id === input.room), errors: Field[] = [];
   if (dateProblem(input.in, input.out)) errors.push('dates');
-  if (!r || !Number.isInteger(input.guests) || input.guests < 1 || input.guests > r.max) errors.push('room');
-  errors.push(...contactProblems(input));
+  if (!r || r.off || !Number.isInteger(input.guests) || input.guests < 1 || input.guests > r.max) errors.push('room');
+  errors.push(...contactProblems(input, off));
   if (input.pay === 'now' && !input.momo) errors.push('momo');
   return errors.length ? { errors } : { input };
 }
@@ -74,7 +75,7 @@ export async function createBooking(input: BookingInput, provider: string): Prom
   return tx(async q => {
     await lockRoom(q, input.room);
     const [recent] = await q<{ n: number }>(
-      `select count(*)::int as n from bookings where (phone = $1 or email = $2) and status in ('held', 'request') and created_at > now() - interval '1 hour'`, [input.phone, input.email]);
+      `select count(*)::int as n from bookings where (phone = $1 or (email = $2 and email <> '')) and status in ('held', 'request') and created_at > now() - interval '1 hour'`, [input.phone, input.email]);
     if ((recent?.n ?? 0) >= 5) throw new Refused('busy');
     if ((await freeFor(q, room, input.in, input.out)) < 1) throw new Refused('gone');
     const [booking] = await q<Booking>(
@@ -100,6 +101,12 @@ export async function releaseExpired() {
 }
 
 // ---- Owner's page ----
+/** Remembers that the guest was told about this status. A database without 0003_updates.sql can't, and that must not break anything. */
+export async function markTold(id: string, status: Status, how: 'email' | 'whatsapp') {
+  if (!isKey(id)) return;
+  try { await (await getDb()).query('update bookings set told = $2 where id = $1 and status::text = $3', [id, `${status}:${how}`, status]); }
+  catch (e) { if ((e as { code?: string }).code !== '42703') throw e; console.error('Run supabase/migrations/0003_updates.sql, or restart the site if it uses the built-in database.'); }
+}
 export const MOVES: Partial<Record<Status, Status[]>> = {
   request: ['confirmed', 'declined'],
   confirmed: ['full', 'cancelled'],
