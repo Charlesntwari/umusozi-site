@@ -81,6 +81,7 @@ summary{cursor:pointer;font-weight:500;padding:8px 0}
 .past{list-style:none;margin:0;padding:0}.past li{display:flex;justify-content:space-between;gap:20px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
 /* Always in view: what still has to happen before guests see the changes. */
 .dock{position:sticky;bottom:0;z-index:4;background:var(--deep);color:#fff;padding:12px var(--gap);display:flex;gap:10px 24px;align-items:center;justify-content:space-between;flex-wrap:wrap}.dock>p{flex:1 1 280px;max-width:none}
-.dock :is(.btn,button).sec{--hill:#fff;--on-hill:var(--solid);color:#fff}.dock dialog .sec{--hill:var(--ink);--on-hill:var(--bg);color:var(--ink)}
+/* No text colour here: it would beat the hover colour, and leave white words on the white hill. */
+.dock .sec{--hill:#fff;--on-hill:var(--solid)}.dock dialog .sec{--hill:var(--ink);--on-hill:var(--bg)}
 @media(max-width:860px){.looks{grid-template-columns:1fr 1fr}.nums{grid-template-columns:1fr 1fr}.modes{grid-template-columns:minmax(0,1fr)}.shot,.ban{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.pair,.modes.two,.nums.wideish{grid-template-columns:minmax(0,1fr)}.looks{grid-template-columns:minmax(0,1fr)}.mini{height:120px}.tabs.main{flex-wrap:nowrap;overflow-x:auto;gap:22px}.tabs.main a{flex:none}.dock .row{width:100%}.dock .row>*{flex:1;padding-inline:10px}.dock dialog{flex:none}}
