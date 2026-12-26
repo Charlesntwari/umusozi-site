@@ -1,16 +1,28 @@
 'use client';
-import { useActionState } from 'react';
+import { useActionState, useRef } from 'react';
 import type { Status } from '@/lib/bookings';
 import { login, move } from './actions';
 
 export function Login() {
   const [error, act, busy] = useActionState(login, '');
-  return <form action={act} className="stack login"><label>Password<input type="password" name="password" autoComplete="current-password" required autoFocus /></label><p className="err" role="alert">{error}</p><div><button className="pri" disabled={busy}>Log in</button></div></form>;
+  return <form action={act} className="stack"><label>Password<input type="password" name="password" autoComplete="current-password" required autoFocus aria-invalid={!!error} aria-describedby="wrong" /></label><p className="err" id="wrong" role="alert">{error}</p><button className="pri" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button></form>;
 }
-export interface Choice { to: Status; label: string; ask?: string }
-export function Choices({ id, name, choices }: { id: string; name: string; choices: Choice[] }) {
+
+export interface Choice { to: Status; label: string; ask?: { title: string; text: string; no: string } }
+export function Choices({ id, name, choices, urgent }: { id: string; name: string; choices: Choice[]; urgent: boolean }) {
   const [error, act, busy] = useActionState(move, '');
-  return <div className="stack">{choices.length > 0 && <div className="row">{choices.map((c, i) => <form key={c.to} action={act} onSubmit={e => { if (c.ask && !confirm(c.ask)) e.preventDefault(); }}>
-    <input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={c.to} /><button className={i ? 'txt' : 'sec'} disabled={busy} aria-label={`${c.label}, ${name}`}>{c.label}</button></form>)}</div>}
+  if (!choices.length) return null;
+  return <div className="acts"><div className="row">{choices.map((c, i) => <One key={c.to} c={c} strong={urgent && !i} {...{ id, name, act, busy, error }} />)}</div>
     <p className="err" role="alert">{error}</p></div>;
+}
+
+/** One button. A choice that can't be undone asks first. */
+function One({ c, strong, id, name, act, busy, error }: { c: Choice; strong: boolean; id: string; name: string; act: (f: FormData) => void; busy: boolean; error: string }) {
+  const box = useRef<HTMLDialogElement>(null), look = strong ? 'pri' : 'sec', label = `${c.label}, ${name}`;
+  const send = (text: string) => <form action={act}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={c.to} />
+    <button className={c.ask ? 'pri' : look} disabled={busy} aria-label={c.ask ? undefined : label}>{text}</button></form>;
+  if (!c.ask) return send(c.label);
+  return <><button type="button" className={look} disabled={busy} aria-label={label} onClick={() => box.current?.showModal()}>{c.label}</button>
+    <dialog ref={box} aria-label={c.ask.title}><div className="stack"><h2>{c.ask.title}</h2><p>{c.ask.text}</p>{error && <p className="err">{error}</p>}
+      <div className="row">{send(c.label)}<button type="button" className="sec" onClick={() => box.current?.close()}>{c.ask.no}</button></div></div></dialog></>;
 }

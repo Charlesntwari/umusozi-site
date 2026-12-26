@@ -71,6 +71,8 @@ test('late money: keeps the room if free, otherwise asks for a refund', async ()
 test('closed nights are not for sale, and the owner page counts are right', async () => {
   await toggleNight('family', A); expect((await availability(A, B)).family).toBe(0);
   const d = await ownerData(); expect(d.calendar[2]!.nights).toHaveLength(14); expect(d.calendar[2]!.nights[3]).toEqual({ night: A, free: 0, closed: true });
+  const { booking } = await createBooking(input({ room: 'deluxe', pay: 'later' }), 'simulated'); expect((await ownerData()).stays).toHaveLength(0);
+  await moveBooking(booking.id, 'confirmed'); expect((await ownerData()).stays.map(b => b.ref)).toEqual([booking.ref]);
   await toggleNight('family', A); expect((await availability(A, B)).family).toBe(1);
 });
 test('one contact cannot fill the house with requests', async () => {

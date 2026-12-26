@@ -8,7 +8,7 @@ export type Field = 'name' | 'phone' | 'email' | 'momo' | 'dates' | 'room';
 export type PayMode = 'simulated' | 'test' | 'live' | 'off';
 export interface Stay { in: string; out: string; guests: number }
 export const usualStay = (): Stay => ({ in: addDays(today(), 3), out: addDays(today(), 5), guests: 2 });
-const MAX_NIGHTS = 30;
+export const MAX_NIGHTS = 30;
 
 export function dateProblem(from: unknown, to: unknown): DateProblem | null {
   if (!isDate(from) || !isDate(to) || to <= from) return 'bad';

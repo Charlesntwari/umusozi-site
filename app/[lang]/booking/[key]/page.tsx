@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Steps, nightsText } from '@/components/bits';
+import { Photo, Steps, nightsText } from '@/components/bits';
 import { ClearDraft } from '@/components/ClearDraft';
 import { Waiting } from '@/components/Waiting';
 import type { Status } from '@/lib/bookings';
@@ -36,11 +36,12 @@ export default async function BookingPage({ params }: PageProps<'/[lang]/booking
   return <section className="band"><ClearDraft />{good && <Steps t={t} at={4} />}<div className={SITE.demo ? 'two' : ''}>
     <div className="done">{good && <svg className="tick" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="32" /><path d="M22 37l10 10 19-21" /></svg>}
       <h1>{title}</h1><p>{text}</p>
-      <dl><dt>{t.ref}</dt><dd className="price">{b.ref}</dd><dt>{r.name[lang]}</dt><dd>{nightsText(nightCount(b.check_in, b.check_out), lang)}</dd>
-        <dt>{t.in}</dt><dd>{day(b.check_in, lang)}, {t.facts[0]![1].toLowerCase()}</dd><dt>{t.out}</dt><dd>{day(b.check_out, lang)}, {t.facts[1]![1].toLowerCase()}</dd>
+      <div className="ticket"><Photo id={r.id} lang={lang} />
+        <div className="legs"><p><span>{t.in}</span><b>{day(b.check_in, lang)}</b><span>{t.facts[0]![1]}</span></p><p><span>{t.out}</span><b>{day(b.check_out, lang)}</b><span>{t.facts[1]![1]}</span></p></div>
+      <dl className="tear"><dt>{t.ref}</dt><dd className="price">{b.ref}</dd><dt>{r.name[lang]}</dt><dd>{nightsText(nightCount(b.check_in, b.check_out), lang)}</dd>
         <dt>{t.total}</dt><dd>{money(b.total, lang)}</dd>
         {good && status !== 'full' && <><dt>{t.dep}</dt><dd>{money(b.paid, lang)}</dd><dt>{t.due}</dt><dd><b>{money(b.total - b.paid, lang)}</b></dd></>}
-        {owed && <><dt>{t.owed}</dt><dd><b>{money(b.paid, lang)}</b></dd></>}</dl>
+        {owed && <><dt>{t.owed}</dt><dd><b>{money(b.paid, lang)}</b></dd></>}</dl></div>
       {good && <p className="soft small">{t.facts[2]!.join(': ')}<br />{t.keep}</p>}
       {!SITE.demo && <div><Link className="btn sec" href={`/${lang}/book`}>{t.again}</Link></div>}</div>
     {SITE.demo && <div className="stack"><h3>{t.ownerGets}</h3><p className="wa">{ownerMessage(b)}</p><div className="row"><a className="btn pri" href="/owner">{t.seeOwner}</a><Link className="btn sec" href={`/${lang}/book`}>{t.again}</Link></div><p className="soft small">{t.ownerLogin}</p></div>}

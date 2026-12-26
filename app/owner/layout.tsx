@@ -1,6 +1,7 @@
 import '@fontsource/young-serif';
 import '@fontsource-variable/instrument-sans';
 import '../style.css';
+import './owner.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { SITE } from '@/lib/site';

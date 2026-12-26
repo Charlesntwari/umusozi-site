@@ -4,6 +4,7 @@ import '../style.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { Ridge } from '@/components/bits';
 import { Header } from '@/components/Header';
 import { WhatsApp } from '@/components/WhatsApp';
 import { LANGS, PHOTOS, SITE, isLang } from '@/lib/site';
@@ -25,7 +26,7 @@ export default async function Layout({ children, params }: Params & { children: 
     {SITE.demo && <div id="demo"><p>{t.demo}</p><a href="/owner">{t.owner}</a></div>}
     <Header lang={lang} />
     <main id="main" className="enter" tabIndex={-1}>{children}</main>
-    <footer><div className="band deep three">
+    <footer><Ridge /><div className="band deep three">
       <div className="stack"><h3>{SITE.name}</h3><p>{SITE.area}</p></div>
       <div className="stack"><h3>{t.contact}</h3><p>{SITE.phone}<br />{SITE.email}</p>{SITE.demo && <p className="small">{t.placeholder}</p>}</div>
       <div className="stack"><h3>{t.reception}</h3><p>{SITE.reception[lang]}</p><div><WhatsApp lang={lang} label={t.chat} className="sec" /></div></div>

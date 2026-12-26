@@ -123,13 +123,15 @@ export async function toggleNight(roomId: string, night: string) {
 }
 export async function ownerData(days = 14) {
   const { query } = await getDb(), from = today(), to = addDays(from, days);
-  const [bookings, calendar] = await Promise.all([
+  const [bookings, stays, calendar] = await Promise.all([
     query<Booking>('select * from bookings order by created_at desc limit 200'),
+    // Everyone in the house during these nights, and whoever leaves today.
+    query<Booking>(`select b.* from bookings b where ${TAKES} and b.check_out >= $1::date and b.check_in < $2::date order by b.check_in, b.created_at`, [from, to]),
     Promise.all(ROOMS.map(async r => ({ room: r, nights: await freeNights(query, r.id, from, to) }))),
   ]);
   const [n] = await query<{ requests: number; tonight: number; arriving: number }>(
     `select count(*) filter (where b.status = 'request')::int as requests,
             count(*) filter (where ${TAKES} and b.check_in <= $1::date and $1::date < b.check_out)::int as tonight,
             count(*) filter (where b.status in ('confirmed', 'paid', 'full') and b.check_in = $1::date)::int as arriving from bookings b`, [from]);
-  return { bookings, calendar, counts: n! };
+  return { bookings, stays, calendar, counts: n! };
 }
