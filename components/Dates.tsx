@@ -7,6 +7,8 @@ import { day } from '@/lib/format';
 import { MAX_NIGHTS, dateProblem, usualStay, type Stay } from '@/lib/rules';
 import type { Lang } from '@/lib/site';
 import { useSite } from './Content';
+import { Party } from './Party';
+import { openAt } from './place';
 
 // The calendar works with the visitor's local dates, the rest of the site with YYYY-MM-DD text.
 const toDate = (d: string) => { const [y, m, n] = d.split('-').map(Number); return new Date(y!, m! - 1, n); };
@@ -14,20 +16,14 @@ const toText = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 type End = 'in' | 'out';
 
 export function Dates({ lang, stay, change }: { lang: Lang; stay: Stay; change: (s: Stay) => void }) {
-  const { t, rooms } = useSite(), [picking, setPicking] = useState<End | null>(null), [months, setMonths] = useState(1);
+  const { t } = useSite(), [picking, setPicking] = useState<End | null>(null), [months, setMonths] = useState(1);
   const box = useRef<HTMLDialogElement>(null), from = useRef<HTMLButtonElement>(null);
   const start = isDate(stay.in) ? stay.in : today(), end = isDate(stay.out) ? stay.out : addDays(start, 1);
 
   const open = (which: End, field: HTMLButtonElement) => { from.current = field; setMonths(innerWidth > 760 ? 2 : 1); setPicking(which); };
-  // Opens under the field, or above it when there is more room there. On a phone the stylesheet puts it at the bottom.
   useEffect(() => {
     const d = box.current!, f = from.current;
-    if (!picking || !f || d.open) return;
-    d.showModal();
-    if (innerWidth <= 760) return d.removeAttribute('style');
-    const r = f.getBoundingClientRect(), h = d.offsetHeight, below = innerHeight - r.bottom >= h + 16 || innerHeight - r.bottom >= r.top;
-    d.style.left = `${Math.max(16, Math.min(r.left, document.documentElement.clientWidth - d.offsetWidth - 16))}px`;
-    d.style.top = `${Math.max(16, Math.min(below ? r.bottom + 8 : r.top - h - 8, innerHeight - h - 16))}px`;
+    if (picking && f && !d.open) openAt(d, f);
   }, [picking]);
 
   const pick = (d: string) => {
@@ -48,7 +44,7 @@ export function Dates({ lang, stay, change }: { lang: Lang; stay: Stay; change: 
           <button type="button" className="txt" onClick={() => box.current!.close()}>{t.close}</button></div>}
       </dialog></div>
     <div className="cell">{field('out', t.out, end)}<input type="hidden" name="out" value={stay.out} suppressHydrationWarning /></div>
-    <label className="cell">{t.guests}<select name="guests" value={stay.guests} onChange={e => change({ ...stay, guests: +e.target.value })}>{Array.from({ length: Math.max(...rooms.map(r => r.max)) }, (_, i) => i + 1).map(n => <option key={n}>{n}</option>)}</select></label>
+    <Party stay={stay} change={change} />
   </>;
 }
 /** The booking bar on the home page. It is an ordinary form, so before the scripts load it still sends the usual dates. */

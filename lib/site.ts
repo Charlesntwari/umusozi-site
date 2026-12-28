@@ -45,6 +45,12 @@ export const PHOTOS: Record<string, Photo> = {
   houseSmall: { src: '/img/hills.jpg', alt: { en: 'The hills around the city', fr: 'Les collines autour de la ville' }, by: 'Alex shema', from: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Kigali_hills.jpg' },
 };
 
+/** Empty places for more photos of each room, shown in its gallery. The owner fills them on the Photos page. */
+const MORE = [3, 4, 5, 6, 7, 8];
+export const moreOf = (room: string) => MORE.map(n => room + n);
+/** Every photo there is of a room, in order. */
+export const roomPhotos = (photos: Record<string, Photo | undefined>, room: string) => [room, room + '2', ...moreOf(room)].flatMap(id => (photos[id]?.src ? [photos[id]] : []));
+
 export const ROOMS: Room[] = [
   { id: 'standard', units: 3 /* GUESS */, max: 2, price: 45000, size: 16 /* GUESS */,
     name: { en: 'Standard Room', fr: 'Chambre Standard' },

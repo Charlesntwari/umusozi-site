@@ -85,3 +85,4 @@ summary{cursor:pointer;font-weight:500;padding:8px 0}
 .dock .sec{--hill:#fff;--on-hill:var(--solid)}.dock dialog .sec{--hill:var(--ink);--on-hill:var(--bg)}
 @media(max-width:860px){.looks{grid-template-columns:1fr 1fr}.nums{grid-template-columns:1fr 1fr}.modes{grid-template-columns:minmax(0,1fr)}.shot,.ban{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.pair,.modes.two,.nums.wideish{grid-template-columns:minmax(0,1fr)}.looks{grid-template-columns:minmax(0,1fr)}.mini{height:120px}.tabs.main{flex-wrap:nowrap;overflow-x:auto;gap:22px}.tabs.main a{flex:none}.dock .row{width:100%}.dock .row>*{flex:1;padding-inline:10px}.dock dialog{flex:none}}
+.shot-add{padding:0 0 28px}

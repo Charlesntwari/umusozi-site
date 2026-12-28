@@ -1,14 +1,15 @@
 import { markTold, type Booking } from './bookings';
-import { count, day, money } from './format';
+import { day, money, party, roomName } from './format';
 import type { Room } from './site';
 import { published } from './store';
+import { T } from './text';
 import { guestMessage } from './updates';
 
 /** The note the owner gets about a booking. Also shown to the guest in the demo. */
 export const ownerMessage = (b: Booking, rooms: Room[]) => [
   b.status === 'paid' ? `✓ Deposit received · ${b.ref}` : b.status === 'refund_due' ? `! Paid too late, refund needed · ${b.ref}` : `New booking request · ${b.ref}`,
-  `${b.name}, ${count(b.guests, 'guest', 'guests')}`,
-  `${rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id}, ${day(b.check_in, 'en')} – ${day(b.check_out, 'en')}`,
+  `${b.name}, ${party(b, T.en)}`,
+  `${roomName(rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id, b.rooms)}, ${day(b.check_in, 'en')} – ${day(b.check_out, 'en')}`,
   `Total: ${money(b.total, 'en')}`,
   b.paid ? `Deposit paid: ${money(b.paid, 'en')}` : '',
   b.pickup ? 'Airport pickup' : '',

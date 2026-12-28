@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, useTransition, 
 import type { Banner, Both, Field, Value } from '@/lib/content';
 import { LANGS, type Lang } from '@/lib/site';
 import type { Mode, Theme } from '@/lib/themes';
+import { Flag } from '@/components/icons';
 import { discard, moveBanner, publish, restore, save, saveBanner, upload, type Reply } from './actions';
 
 const NAMES: Record<Lang, string> = { en: 'English', fr: 'French' };
@@ -56,7 +57,7 @@ export function Edit({ action = 'save', children }: { action?: 'save' | 'banner'
 function One({ name, label, value, max, long, lines, type = 'text', help, lang }: { name: string; label: string; value: string; max: number; long?: boolean; lines?: boolean; type?: string; help?: string; lang?: Lang }) {
   const { reply } = useDesk(), error = reply.errors?.[name], id = `f-${name}`;
   const common = { name, id, defaultValue: value, lang, 'aria-invalid': !!error, 'aria-describedby': `${id}-h` };
-  return <div className="one"><label htmlFor={id}>{label}</label>
+  return <div className="one"><label htmlFor={id}>{lang ? <span className="with-flag"><Flag lang={lang} />{label}</span> : label}</label>
     {long || lines ? <textarea {...common} rows={lines ? 5 : Math.min(8, Math.ceil(Math.max(value.length, max / 6) / 48))} /> : <input {...common} type={type} inputMode={type === 'number' ? 'numeric' : undefined} />}
     <p id={`${id}-h`} className={error ? 'err' : 'small soft'}>{error ?? help}</p></div>;
 }
@@ -84,7 +85,7 @@ async function shrink(file: File): Promise<Blob | null> {
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
 }
-function Picker({ name, label, src, onNew }: { name: string; label: string; src: string; onNew?: (src: string) => void }) {
+function Picker({ name, label, src, onNew, spare }: { name: string; label: string; src: string; onNew?: (src: string) => void; spare?: boolean }) {
   const { touch, reply } = useDesk(), [state, set] = useState({ src, error: '', busy: false }), error = state.error || reply.errors?.[name];
   const pick = async (file?: File) => {
     if (!file) return;
@@ -98,13 +99,20 @@ function Picker({ name, label, src, onNew }: { name: string; label: string; src:
   // eslint-disable-next-line @next/next/no-img-element
   return <div className="picker">{state.src ? <img src={state.src} alt="" loading="lazy" /> : <div className="none">No photo</div>}<input type="hidden" name={name} value={state.src} />
     <label className="btn sec">{state.busy ? 'Uploading…' : state.src ? 'Replace photo' : 'Choose a photo'}<input type="file" className="sr" accept="image/jpeg,image/png,image/webp" aria-label={`${label}: choose a photo`} disabled={state.busy} onChange={e => { e.stopPropagation(); pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+    {spare && state.src && <button type="button" className="txt" disabled={state.busy} aria-label={`${label}: remove the photo`} onClick={() => { set({ src: '', error: '', busy: false }); touch(); onNew?.(''); }}>Remove photo</button>}
     <p className="err" role="alert">{error}</p></div>;
 }
 /** A new photo needs its own description and credit, so the old ones are cleared. */
-export function PhotoRow({ id, title, src, alt, credit, extra }: { id: string; title: string; src: string; alt: Shown; credit: Shown[]; extra: ReactNode }) {
-  const [fresh, setFresh] = useState(false), v = (f: Shown): Shown => (fresh ? { ...f, stale: undefined, value: typeof f.value === 'object' ? { en: '', fr: '' } : '' } : f);
-  return <section className="shot"><h2>{title}</h2>{extra}<Picker name={`photo.${id}.src`} label={title} src={src} onNew={() => setFresh(true)} />
-    <div className="stack" key={String(fresh)}><Row f={v(alt)} /><details open={fresh}><summary>Credit, if the photographer asks for one</summary><div className="stack">{credit.map(f => <Row key={f.path} f={v(f)} />)}</div></details></div></section>;
+export function PhotoRow({ id, title, src, alt, credit, extra, spare }: { id: string; title: string; src: string; alt: Shown; credit: Shown[]; extra?: ReactNode; spare?: boolean }) {
+  const [fresh, setFresh] = useState(0), v = (f: Shown): Shown => (fresh ? { ...f, stale: undefined, value: typeof f.value === 'object' ? { en: '', fr: '' } : '' } : f);
+  return <section className="shot"><h2>{title}</h2>{extra}<Picker name={`photo.${id}.src`} label={title} src={src} spare={spare} onNew={() => setFresh(n => n + 1)} />
+    <div className="stack" key={fresh}><Row f={v(alt)} /><details open={fresh > 0}><summary>Credit, if the photographer asks for one</summary><div className="stack">{credit.map(f => <Row key={f.path} f={v(f)} />)}</div></details></div></section>;
+}
+/** More photos of one room. Empty places stay out of the way until the owner asks for one. */
+export function MorePhotos({ room, slots }: { room: string; slots: { id: string; src: string; alt: Shown; credit: Shown[] }[] }) {
+  const [open, setOpen] = useState(() => slots.filter(s => s.src).map(s => s.id)), next = slots.find(s => !open.includes(s.id));
+  return <>{slots.filter(s => open.includes(s.id)).map(s => <PhotoRow key={s.id} {...s} title={`${room}, more photos`} spare />)}
+    <div className="shot-add">{next ? <button type="button" className="sec" onClick={() => setOpen([...open, next.id])}>Add another photo of the {room}</button> : <p className="small soft">The {room} has all {slots.length + 2} photos it can have.</p>}</div></>;
 }
 
 export function Looks({ themes, theme, mode }: { themes: Record<string, Theme>; theme: string; mode: Mode }) {

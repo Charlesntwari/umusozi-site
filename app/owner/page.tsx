@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { Logo, Photo, guestsText, nightsText } from '@/components/bits';
+import { Logo, Photo, nightsText } from '@/components/bits';
 import { isOwner, loginReady } from '@/lib/auth';
 import { ownerData, type Booking, type Status } from '@/lib/bookings';
 import { nightCount, today } from '@/lib/dates';
-import { day, money } from '@/lib/format';
+import { day, money, party, roomName } from '@/lib/format';
 import { refreshOpen } from '@/lib/payments';
 import type { Content } from '@/lib/content';
 import { SITE, type Room } from '@/lib/site';
@@ -30,11 +30,12 @@ const short = (id: string, rooms: Room[]) => (rooms.find(r => r.id === id)?.name
 /** Puts stays on as few lines as possible. A guest can arrive on the day another leaves. */
 function lanes(stays: Booking[]) {
   const ends: string[] = [];
-  return stays.map(b => {
+  // A booking for two rooms gets two bars.
+  return stays.flatMap(b => Array.from({ length: b.rooms }, (_, i) => {
     const free = ends.findIndex(e => e <= b.check_in), lane = free < 0 ? ends.length : free;
     ends[lane] = b.check_out;
-    return { b, lane };
-  });
+    return { b, lane, i };
+  }));
 }
 
 /** Whether the guest knows about the latest change. A new request and a deposit are shown to them on the site itself. */
@@ -48,7 +49,7 @@ function Card({ b, c }: { b: Booking; c: Content }) {
   const { rooms } = c;
   return <article className={`bk ${b.status}`} id={b.ref}>
     <div className="who"><h3>{b.name}</h3><p className="small soft">{b.ref}{b.sample && ', sample'}</p><p className="small"><a href={`tel:${b.phone.replace(/[^+\d]/g, '')}`}>{b.phone}</a>{b.email && <><br /><a href={`mailto:${b.email}`}>{b.email}</a></>}</p></div>
-    <div><p><b>{day(b.check_in, 'en')} – {day(b.check_out, 'en')}</b></p><p>{rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id}, {nightsText(nightCount(b.check_in, b.check_out), T.en)}, {guestsText(b.guests, T.en)}</p>
+    <div><p><b>{day(b.check_in, 'en')} – {day(b.check_out, 'en')}</b></p><p>{roomName(rooms.find(r => r.id === b.room_id)?.name.en ?? b.room_id, b.rooms)}, {nightsText(nightCount(b.check_in, b.check_out), T.en)}, {party(b, T.en)}</p>
       {b.pickup && <p><b>Airport pickup</b></p>}{b.note && <p className="soft">“{b.note}”</p>}</div>
     <div className="paid"><span className={`tag ${b.status}`}>{LABEL[b.status]}</span><p><b>{money(b.total, 'en')}</b></p>
       <span className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (b.paid / (b.total || 1)) * 100)}%` }} /></span>
@@ -56,7 +57,7 @@ function Card({ b, c }: { b: Booking; c: Content }) {
     <div className="acts"><Choices id={b.id} name={b.ref} choices={CHOICES[b.status] ?? []} urgent={WAITING.includes(b.status)} /><News b={b} c={c} /></div></article>;
 }
 const People = ({ title, list, none, rooms }: { rooms: Room[]; title: string; list: Booking[]; none: string }) => <div className="people"><h2>{title}</h2>
-  {list.length ? <ul>{list.map(b => <li key={b.id}><Link href={`/owner?show=all#${b.ref}`}>{b.name}</Link><span>{short(b.room_id, rooms)}, {guestsText(b.guests, T.en)}{b.pickup && ', airport pickup'}</span></li>)}</ul> : <p>{none}</p>}</div>;
+  {list.length ? <ul>{list.map(b => <li key={b.id}><Link href={`/owner?show=all#${b.ref}`}>{b.name}</Link><span>{roomName(short(b.room_id, rooms), b.rooms)}, {party(b, T.en)}{b.pickup && ', airport pickup'}</span></li>)}</ul> : <p>{none}</p>}</div>;
 
 export default async function Owner({ searchParams }: PageProps<'/owner'>) {
   const c = await published(), { rooms, photos, info } = c;
@@ -89,7 +90,7 @@ export default async function Owner({ searchParams }: PageProps<'/owner'>) {
           {nights.map(x => <button key={x.night} name="cell" value={`${r.id}|${x.night}`} className={x.closed ? 'x' : !x.free ? 'f' : x.free < r.units ? 'p' : ''} aria-label={`${r.name.en}, ${day(x.night, 'en')}: ${x.closed ? 'closed' : `${x.free} free`}`}>{x.closed ? 'Shut' : x.free || 'Full'}</button>)}
           {Array.from({ length: r.units }, (_, i) => <i key={i} className="lane" style={{ gridRow: i + 2 }} />)}
           {/* Two columns a day: guests arrive in the second half and leave in the first. */}
-          {lanes(stays.filter(b => b.room_id === r.id)).map(({ b, lane }) => <Link key={b.id} href={`/owner?show=all#${b.ref}`} className={`bar ${b.status}`} title={`${b.name}, ${LABEL[b.status].toLowerCase()}`}
+          {lanes(stays.filter(b => b.room_id === r.id)).map(({ b, lane, i }) => <Link key={b.id + i} href={`/owner?show=all#${b.ref}`} className={`bar ${b.status}`} title={`${b.name}, ${LABEL[b.status].toLowerCase()}`}
             style={{ gridRow: lane + 2, gridColumn: `${Math.max(1, at(b.check_in) * 2 + 2) + 1} / ${Math.min(29, at(b.check_out) * 2 + 2) + 1}` }}><span>{b.name}</span></Link>)}
         </div>)}</div></form>
       <ul className="key"><li className="full">Paid in full</li><li className="paid">Deposit paid</li><li className="confirmed">Confirmed, unpaid</li><li className="held">Payment pending</li></ul></section>

@@ -2,7 +2,7 @@
 import type { Booking, Status } from './bookings';
 import type { Content } from './content';
 import { nightCount } from './dates';
-import { count, day, money } from './format';
+import { count, day, money, party, roomName } from './format';
 import { SITE } from './site';
 import type { Text } from './text';
 
@@ -27,7 +27,8 @@ export function guestMessage(b: Booking, c: Content): { subject: string; text: s
   return { subject: `${title} · ${b.ref}`, text: [
     `${t.hi}${name && ` ${name}`},`, '', title, text, '',
     `${t.ref}: ${b.ref}`,
-    `${c.rooms.find(r => r.id === b.room_id)?.name[l] ?? b.room_id}, ${count(nightCount(b.check_in, b.check_out), t.night, t.nights)}`,
+    `${roomName(c.rooms.find(r => r.id === b.room_id)?.name[l] ?? b.room_id, b.rooms)}, ${count(nightCount(b.check_in, b.check_out), t.night, t.nights)}`,
+    party(b, t),
     `${t.in}: ${day(b.check_in, l)}`, `${t.out}: ${day(b.check_out, l)}`,
     `${t.total}: ${money(b.total, l)}`,
     ...(going && b.paid ? [`${t.dep}: ${money(b.paid, l)}`] : []), ...(going ? [`${t.due}: ${money(b.total - b.paid, l)}`] : []),

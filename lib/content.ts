@@ -1,7 +1,7 @@
 // Everything the owner can change: which fields there are, what each may hold, and how changes sit on top of the defaults.
 // No database code here, so it can be tested on its own. lib/store.ts saves and publishes.
 import { today, isDate } from './dates';
-import { INFO, LANGS, NEARBY, PHOTOS, ROOMS, type Info, type Lang, type Photo, type Room } from './site';
+import { INFO, LANGS, NEARBY, PHOTOS, ROOMS, moreOf, type Info, type Lang, type Photo, type Room } from './site';
 import { T, type Say, type Text } from './text';
 import { THEMES, type Mode, type ThemeId } from './themes';
 
@@ -38,8 +38,8 @@ export const PAGES = {
   home: ['Home page', { line: 'Line under the large name', sub: 'Short introduction', say: 'Large sentence', roomsH: 'Rooms heading', viewH: 'View: heading', viewP: 'View: text', viewA: 'View: button', houseH: 'House: heading', houseP: 'House: text', houseA: 'House: button', hl: 'Highlight', endH: 'Closing: heading', endP: 'Closing: second line', endA: 'Closing: link' }],
   stay: ['Your stay', { stayH: 'Heading', facts: 'Fact', facH: 'Facilities heading', fac: 'Facility', aboutH: 'About: heading', aboutP: 'About: paragraph' }],
   location: ['Location', { locH: 'Heading', air: 'Name of the airport', city: 'Name of the centre', about: 'Word before the minutes', min: 'Short word for minutes', locP: 'Pickup text', map: 'Map: name for screen readers', nearH: 'Places nearby: heading' }],
-  general: ['Menus, buttons and footer', { rooms: 'Menu and page title: Rooms', location: 'Menu: Location', stay: 'Menu: Your stay', check: 'Main button', chat: 'WhatsApp button', float: 'Floating chat button', roomsP: 'Note about prices', dates: 'Button on each room', from: 'Word before a price', per: 'Words after a price', upto: 'Words before the number of guests', night: 'One night', nights: 'Several nights', guest1: 'One guest', guestN: 'Several guests', contact: 'Footer: contact', reception: 'Footer: reception', credits: 'Footer: before the photo credits', close: 'Close button', waMsg: 'WhatsApp message guests send', menu: 'Menu name for screen readers', home: 'Lost page: button', lostH: 'Lost page: heading', lostP: 'Lost page: text' }],
-  booking: ['Booking steps', { steps: 'Step', b1: 'Step 1: heading', in: 'Check-in', out: 'Check-out', guests: 'Guests', choose: 'Choose button', left: 'Rooms left', sold: 'No rooms left', small: 'Room too small', b2: 'Step 2: heading', name: 'Name field', phone: 'Phone field', email: 'Email field', req: 'Requests field', reqPh: 'Requests: example', pickup: 'Airport pickup', cont: 'Continue button', back: 'Back button', total: 'Total', change: 'Change button', b3: 'Step 3: heading', depNow: 'Pay now', depNowP: 'Pay now: text', later: 'Pay later', laterP: 'Pay later: text', with: 'Pay with', momoNo: 'Mobile money field', payBtn: 'Pay button', sendBtn: 'Send button', sending: 'While sending', bw: 'Waiting: heading', wP: 'Waiting: sent to', hold: 'Waiting: room held for', wReal: 'Waiting: what to do', phT: 'Payment request: heading', phP: 'Payment request: text', approve: 'Approve', decline: 'Decline' }],
+  general: ['Menus, buttons and footer', { rooms: 'Menu and page title: Rooms', location: 'Menu: Location', stay: 'Menu: Your stay', check: 'Main button', chat: 'WhatsApp button', float: 'Floating chat button', roomsP: 'Note about prices', dates: 'Button on each room', pics: 'Button that opens the photos', prevPic: 'Previous photo, for screen readers', nextPic: 'Next photo, for screen readers', from: 'Word before a price', per: 'Words after a price', upto: 'Words before the number of guests', night: 'One night', nights: 'Several nights', guest1: 'One guest', guestN: 'Several guests', contact: 'Footer: contact', reception: 'Footer: reception', credits: 'Footer: before the photo credits', close: 'Close button', waMsg: 'WhatsApp message guests send', menu: 'Menu name for screen readers', home: 'Lost page: button', lostH: 'Lost page: heading', lostP: 'Lost page: text' }],
+  booking: ['Booking steps', { steps: 'Step', b1: 'Step 1: heading', in: 'Check-in', out: 'Check-out', guests: 'Guests', party: 'Guests and rooms', roomsN: 'Number of rooms', adults: 'Adults', adultsP: 'Adults: age', children: 'Children', childrenP: 'Children: age', child1: 'One child', childN: 'Several children', room1: 'One room', roomN: 'Several rooms', fewer: 'Minus button, for screen readers', more: 'Plus button, for screen readers', done: 'Button that closes the guests', choose: 'Choose button', left: 'Rooms left', sold: 'No rooms left', small: 'Room too small', b2: 'Step 2: heading', name: 'Name field', phone: 'Phone field', email: 'Email field', req: 'Requests field', reqPh: 'Requests: example', pickup: 'Airport pickup', cont: 'Continue button', back: 'Back button', total: 'Total', change: 'Change button', b3: 'Step 3: heading', depNow: 'Pay now', depNowP: 'Pay now: text', later: 'Pay later', laterP: 'Pay later: text', with: 'Pay with', momoNo: 'Mobile money field', payBtn: 'Pay button', sendBtn: 'Send button', sending: 'While sending', bw: 'Waiting: heading', wP: 'Waiting: sent to', hold: 'Waiting: room held for', wReal: 'Waiting: what to do', phT: 'Payment request: heading', phP: 'Payment request: text', approve: 'Approve', decline: 'Decline' }],
   messages: ['Confirmations and errors', { okPaid: 'Booked: heading', okPaidP: 'Booked: text', okReq: 'Request sent: heading', okReqP: 'Request sent: text', confirmedH: 'Confirmed: heading', confirmedP: 'Confirmed: text', fullH: 'Paid in full: heading', fullP: 'Paid in full: text', declinedH: 'Declined: heading', declinedP: 'Declined: text', cancelledH: 'Cancelled: heading', cancelledP: 'Cancelled: text', refundH: 'Refund due: heading', refundP: 'Refund due: text', refundedH: 'Refunded: heading', refundedP: 'Refunded: text', failedH: 'Payment failed: heading', failed: 'Payment failed: text', expiredH: 'Time ran out: heading', expired: 'Time ran out: text', hi: 'Messages to guests: greeting', seeB: 'Messages to guests: before the link', ref: 'Booking reference', dep: 'Deposit paid', due: 'Due on arrival', owed: 'To be refunded', keep: 'Save this page', again: 'Book again', retry: 'Try again', seeRooms: 'Choose dates again', bad: 'Check-out before check-in', past: 'Date in the past', long: 'Stay too long', gone: 'Room just taken', newPrice: 'Price just changed', busy: 'Too many requests', offline: 'No connection', roomBad: 'No room chosen', eName: 'Name missing', ePhone: 'Phone wrong', eEmail: 'Email wrong', eMtn: 'MTN number wrong', eAir: 'Airtel number wrong' }],
 } satisfies Record<string, [string, Partial<Record<keyof Text, string>>]>;
 export type Page = keyof typeof PAGES;
@@ -91,10 +91,11 @@ function rooms(): Spot[] {
   });
 }
 export const PHOTO_NAMES: Record<string, string> = { hero: 'Home page: main photo', view: 'Home and Location: the view', viewSmall: 'Home page: small photo on the view', house: 'Home and Your stay: the house', houseSmall: 'Home page: small photo on the house', standard: 'Standard Room', standard2: 'Standard Room, second photo', deluxe: 'Deluxe Room', deluxe2: 'Deluxe Room, second photo', family: 'Family Room', family2: 'Family Room, second photo' };
+const BLANKS = ROOMS.flatMap(r => moreOf(r.id));
 function photos(): Spot[] {
-  return Object.keys(PHOTOS).flatMap(id => {
-    const group = `photo.${id}`, one = (k: 'src' | 'by' | 'from' | 'url', label: string, kind: Kind, more: Partial<Field>) => field(`${group}.${k}`, label, group, kind, c => c.photos[id]![k], (c, v: string) => { c.photos[id]![k] = v; }, more);
-    return [one('src', 'File', 'src', {}), field(`${group}.alt`, 'What it shows', group, 'both', c => c.photos[id]!.alt, (c, v: Both) => { c.photos[id]!.alt = v; }, { max: 160, help: 'Read aloud to guests who can’t see the photo.' }),
+  return [...Object.keys(PHOTOS), ...BLANKS].flatMap(id => {
+    const optional = BLANKS.includes(id), group = `photo.${id}`, one = (k: 'src' | 'by' | 'from' | 'url', label: string, kind: Kind, more: Partial<Field>) => field(`${group}.${k}`, label, group, kind, c => c.photos[id]![k], (c, v: string) => { c.photos[id]![k] = v; }, more);
+    return [one('src', 'File', 'src', { optional }), field(`${group}.alt`, 'What it shows', group, 'both', c => c.photos[id]!.alt, (c, v: Both) => { c.photos[id]!.alt = v; }, { max: 160, optional, help: 'Read aloud to guests who can’t see the photo.' }),
       one('by', 'Photographer', 'text', { optional: true, max: 80 }), one('from', 'Licence', 'text', { optional: true, max: 60 }), one('url', 'Link to the original', 'url', { optional: true, max: 400 })];
   });
 }
@@ -121,7 +122,7 @@ const BY_PATH = new Map(FIELDS.map(f => [f.path, f]));
 export const isTwo = (f: Pick<Field, 'kind'>) => f.kind === 'both' || f.kind === 'lines' || f.kind === 'say';
 export const same = (a: unknown, b: unknown) => (typeof a === 'object' && a && typeof b === 'object' && b ? LANGS.every(l => (a as Both)[l] === (b as Both)[l]) : a === b);
 
-const start = (): Content => structuredClone({ info: INFO, rooms: ROOMS, photos: PHOTOS, nearby: [...NEARBY, ...Array.from({ length: PLACES - NEARBY.length }, () => ({ name: '', about: { en: '', fr: '' } }))], text: T, theme: 'cream', mode: 'auto', off: [] });
+const start = (): Content => structuredClone({ info: INFO, rooms: ROOMS, photos: { ...PHOTOS, ...Object.fromEntries(BLANKS.map(id => [id, { src: '', alt: { en: '', fr: '' }, by: '', from: '', url: '' }])) }, nearby: [...NEARBY, ...Array.from({ length: PLACES - NEARBY.length }, () => ({ name: '', about: { en: '', fr: '' } }))], text: T, theme: 'cream', mode: 'auto', off: [] });
 const DEFAULTS = start();
 export const defaultOf = (path: string) => BY_PATH.get(path)!.get(DEFAULTS);
 
@@ -170,6 +171,7 @@ function hide(c: Content) {
     else if (sw.startsWith('photo.')) delete c.photos[sw.slice(6)];
     else for (const f of shown) if (covers(sw, f.path)) f.set(c, isTwo(f) ? { en: '', fr: '' } : f.kind === 'int' ? 0 : '');
   }
+  for (const id of BLANKS) if (!c.photos[id]!.src) delete c.photos[id];
   // A guesthouse without any room can't take bookings.
   if (c.rooms.every(r => r.off)) for (const r of c.rooms) delete r.off;
 }

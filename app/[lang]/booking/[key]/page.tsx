@@ -5,7 +5,7 @@ import { Photo, Steps, nightsText } from '@/components/bits';
 import { ClearDraft } from '@/components/ClearDraft';
 import { Waiting } from '@/components/Waiting';
 import { nightCount } from '@/lib/dates';
-import { day, money } from '@/lib/format';
+import { day, money, party, roomName } from '@/lib/format';
 import { ownerMessage } from '@/lib/notify';
 import { pageLang } from '@/lib/page';
 import { bookingState, payMode } from '@/lib/payments';
@@ -19,7 +19,7 @@ export default async function BookingPage({ params }: PageProps<'/[lang]/booking
   const { lang, t, c } = await pageLang(params), state = await bookingState((await params).key);
   if (!state) notFound();
   const { booking: b, payment } = state, r = c.rooms.find(x => x.id === b.room_id), status = b.status;
-  const again = `/${lang}/book?${new URLSearchParams({ room: b.room_id, in: b.check_in, out: b.check_out, guests: String(b.guests) })}`;
+  const again = `/${lang}/book?${new URLSearchParams({ room: b.room_id, in: b.check_in, out: b.check_out, guests: String(b.guests), children: String(b.children), rooms: String(b.rooms) })}`;
 
   if (status === 'held') return <section className="band"><Steps t={t} at={3} /><div className="stack"><h1>{t.bw}</h1>
     <Waiting lang={lang} id={b.id} deposit={b.deposit} phone={payment?.phone ?? ''} mode={payMode()} seconds={Math.max(0, Math.ceil((b.hold_until!.getTime() - Date.now()) / 1000))} /></div></section>;
@@ -32,7 +32,7 @@ export default async function BookingPage({ params }: PageProps<'/[lang]/booking
       <h1>{title}</h1><p>{text}</p>
       <div className="ticket"><Photo p={c.photos[b.room_id]} lang={lang} />
         <div className="legs"><p><span>{t.in}</span><b>{day(b.check_in, lang)}</b><span>{t.facts[0]![1]}</span></p><p><span>{t.out}</span><b>{day(b.check_out, lang)}</b><span>{t.facts[1]![1]}</span></p></div>
-      <dl className="tear"><dt>{t.ref}</dt><dd className="price">{b.ref}</dd><dt>{r?.name[lang] ?? b.room_id}</dt><dd>{nightsText(nightCount(b.check_in, b.check_out), t)}</dd>
+      <dl className="tear"><dt>{t.ref}</dt><dd className="price">{b.ref}</dd><dt>{roomName(r?.name[lang] ?? b.room_id, b.rooms)}</dt><dd>{nightsText(nightCount(b.check_in, b.check_out), t)}</dd><dt>{t.guests}</dt><dd>{party(b, t)}</dd>
         <dt>{t.total}</dt><dd>{money(b.total, lang)}</dd>
         {good && status !== 'full' && <><dt>{t.dep}</dt><dd>{money(b.paid, lang)}</dd><dt>{t.due}</dt><dd><b>{money(b.total - b.paid, lang)}</b></dd></>}
         {owed && <><dt>{t.owed}</dt><dd><b>{money(b.paid, lang)}</b></dd></>}</dl></div>

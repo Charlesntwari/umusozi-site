@@ -37,7 +37,7 @@ export async function settle(paymentId: string, outcome: Outcome): Promise<void>
       return null;
     }
     const open = b!.status === 'held' || b!.status === 'released';
-    const room = open && (await freeFor(q, offered, b!.check_in, b!.check_out, b!.id)) > 0;
+    const room = open && (await freeFor(q, offered, b!.check_in, b!.check_out, b!.id)) >= b!.rooms;
     await q('update bookings set status = $2::booking_status, paid = paid + $3::int where id = $1', [b!.id, room ? 'paid' : 'refund_due', p.amount]);
     return b!.id;
   });

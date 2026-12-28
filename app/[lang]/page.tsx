@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { Large } from '@/components/Banners';
 import { Letters, Photo, RoomInfo, Split, Words } from '@/components/bits';
 import { Find } from '@/components/Dates';
+import { Gallery } from '@/components/Gallery';
 import { Motion } from '@/components/Motion';
 import { WhatsApp } from '@/components/WhatsApp';
 import { getBanners, pageLang } from '@/lib/page';
 import { usualStay } from '@/lib/rules';
-import { SITE, offered } from '@/lib/site';
+import { SITE, offered, roomPhotos } from '@/lib/site';
 
 export default async function Home({ params }: PageProps<'/[lang]'>) {
   const { lang, t, c } = await pageLang(params), { photos: p } = c, rooms = offered(c.rooms), on = (part: string) => !c.off.includes(`part.${part}`), { large } = await getBanners(), mark = c.info.name.split(' ')[0]!;
@@ -25,7 +26,7 @@ export default async function Home({ params }: PageProps<'/[lang]'>) {
       <div className="side"><h2>{t.roomsH}</h2>
         <ol>{rooms.map((r, i) => <li key={r.id} className={i ? '' : 'on'} data-r={r.id}><a href={`#rm-${r.id}`}>{r.name[lang]}</a><div className="more"><div><RoomInfo room={r} lang={lang} t={t} /></div></div></li>)}</ol>
         <p className="small">{t.roomsP}{SITE.demo && <>{t.roomsP && <br />}{t.stock}</>}</p></div>
-      <div className="reel">{rooms.map(r => <article key={r.id} id={`rm-${r.id}`} data-r={r.id}><Photo p={p[r.id]} lang={lang} /><div className="info"><h3>{r.name[lang]}</h3><RoomInfo room={r} lang={lang} t={t} /></div><Photo p={p[r.id + '2']} lang={lang} /></article>)}</div>
+      <div className="reel">{rooms.map(r => <article key={r.id} id={`rm-${r.id}`} data-r={r.id}><Gallery photos={roomPhotos(p, r.id)} name={r.name[lang]} lang={lang} /><div className="info"><h3>{r.name[lang]}</h3><RoomInfo room={r} lang={lang} t={t} /></div></article>)}</div>
     </section>}
     {on('view') && <Split p={p.view} small={p.viewSmall} lang={lang} title={t.viewH} text={t.viewP} action={t.viewA} to="location" />}
     {on('house') && <Split p={p.house} small={p.houseSmall} lang={lang} title={t.houseH} text={t.houseP} action={t.houseA} to="stay" flip />}

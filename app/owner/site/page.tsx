@@ -1,15 +1,15 @@
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Logo } from '@/components/bits';
 import { isOwner } from '@/lib/auth';
 import { busiest } from '@/lib/bookings';
 import { EXTRA, FIELDS, LINKS, PAGES, PARTS, PHOTO_NAMES, bannerState, merge, type Banner } from '@/lib/content';
 import { day } from '@/lib/format';
-import { ROOMS } from '@/lib/site';
+import { ROOMS, moreOf } from '@/lib/site';
 import { banners, notReady, published, readDraft, versions } from '@/lib/store';
 import { THEMES } from '@/lib/themes';
 import { logout } from '../actions';
-import { BannerForm, BannerMoves, Desk, Edit, Looks, PhotoRow, Restore, Row, Switch, type Shown } from './Forms';
+import { BannerForm, BannerMoves, Desk, Edit, Looks, MorePhotos, PhotoRow, Restore, Row, Switch, type Shown } from './Forms';
 
 const TABS = { colours: 'Colours', texts: 'Texts', rooms: 'Rooms', photos: 'Photos', contact: 'Contact', banners: 'Banners', history: 'History' } as const;
 type Tab = keyof typeof TABS;
@@ -45,9 +45,9 @@ export default async function Website({ searchParams }: PageProps<'/owner/site'>
       return <section key={id} className="group"><h2>{r.name.en}</h2><Switch k={`room.${id}`} off={hidden(`room.${id}`)} label="Offer this room. Guests who already booked it keep their booking" />{b && b.taken > r.units && <p className="warn">{b.taken} of these rooms are already booked on {day(b.night, 'en')}, but only {r.units} would exist. Those guests keep their booking, so find them another room.</p>}
         <div className="nums">{one.map(f => <Row key={f.path + f.off} f={f} />)}</div>{two.map(f => <Row key={f.path + f.off} f={f} />)}</section>;
     })}</Edit></>;
-  } else if (tab === 'photos') body = <><Head title="Photos">Wide photos work best. Only use photos you took or may use.</Head><Edit>{Object.entries(PHOTO_NAMES).map(([id, title]) => {
-    const [src, alt, ...credit] = shown(`photo.${id}`);
-    return <PhotoRow key={id} id={id} title={title} src={String(src!.value)} alt={alt!} credit={credit} extra={EXTRA.includes(id) ? <Switch k={`photo.${id}`} off={hidden(`photo.${id}`)} /> : null} />;
+  } else if (tab === 'photos') body = <><Head title="Photos">Wide photos work best. Only use photos you took or may use. Guests see all photos of a room when they open its photos on the Home or Rooms page.</Head><Edit>{Object.entries(PHOTO_NAMES).map(([id, title]) => {
+    const slot = (id: string) => { const [src, alt, ...credit] = shown(`photo.${id}`); return { id, src: String(src!.value), alt: alt!, credit }; }, room = ROOMS.find(r => id === r.id + '2');
+    return <Fragment key={id}><PhotoRow {...slot(id)} title={title} extra={EXTRA.includes(id) ? <Switch k={`photo.${id}`} off={hidden(`photo.${id}`)} /> : null} />{room && <MorePhotos room={c.rooms.find(r => r.id === room.id)!.name.en} slots={moreOf(room.id).map(slot)} />}</Fragment>;
   })}</Edit></>;
   else if (tab === 'contact') {
     const all = shown('contact'), near = all.filter(f => f.path.startsWith('near.')), rest = all.filter(f => !near.includes(f));

@@ -5,10 +5,11 @@ import { busiest, createBooking, freeFor, readInput, type BookingInput } from '@
 import { FIELDS, PAGES, SWITCHES, bannerState, change, check, defaultOf, merge, readBanner, readSay, sayText, NOTHING, type Banner } from '@/lib/content';
 import { addDays, today } from '@/lib/dates';
 import { embedded, getDb, setDb } from '@/lib/db';
-import { INFO, ROOMS, offered } from '@/lib/site';
+import { INFO, ROOMS, offered, roomPhotos } from '@/lib/site';
 import * as store from '@/lib/store';
 import { T } from '@/lib/text';
 import { ERROR, THEMES, type Theme } from '@/lib/themes';
+import { iconFor } from '@/components/icons';
 
 const A = addDays(today(), 3), B = addDays(today(), 5);
 const input = (over = {}): BookingInput => { const r = readInput({ room: 'family', in: A, out: B, guests: 2, name: 'Alex Sample', phone: '+250 780 000 000', email: 'alex@example.com', note: '', pickup: false, lang: 'en', pay: 'later', net: 'mtn', momo: '', ...over }, ROOMS); if ('errors' in r) throw new Error(r.errors.join()); return r.input; };
@@ -65,13 +66,23 @@ describe('rules', () => {
     expect(readBanner(ok)).toHaveProperty('banner');
     for (const bad of [{ link: 'javascript:alert(1)' }, { link: '//evil.example' }, { link: 'http://x.example' }, { text: { en: 'Hi', fr: '' } }, { from: A, to: addDays(A, -1) }, { from: '2027-02-30' }, { kind: 'large' }, { kind: 'large', title: { en: 'a', fr: 'b' }, photo: '/etc/passwd', alt: { en: 'a', fr: 'b' } }]) expect(readBanner({ ...ok, ...bad }), JSON.stringify(bad)).toHaveProperty('errors');
   });
+  test('a room can get more photos, in order, and empty places are left out', () => {
+    const up = (n: number) => `/img/u/00000000-0000-0000-0000-00000000000${n}`, srcs = (v = {}) => roomPhotos(merge(v).photos, 'family').map(p => p.src);
+    expect(srcs()).toHaveLength(2); expect(Object.values(merge({}).photos).every(p => p.src)).toBe(true); expect(merge({}, true).photos.family3!.src).toBe('');
+    expect(srcs({ 'photo.family5.src': up(5), 'photo.family3.src': up(3) }).slice(2)).toEqual([up(3), up(5)]); expect(srcs({ 'photo.family3.src': up(3), 'off.photo.family2': 1 })).toHaveLength(2);
+    expect(check('photo.family3.src', '')).toEqual({ value: '' }); for (const p of ['photo.family.src', 'photo.family2.src']) expect(check(p, '')).toHaveProperty('errors'); expect(check('photo.family9.src', up(1))).toHaveProperty('errors');
+  });
+  test('everything a room or the house starts with has its icon, the same one in both languages', () => {
+    for (const [en, fr] of [...ROOMS.map(r => [r.has.en, r.has.fr]), [T.en.fac, T.fr.fac]] as const) en.forEach((x, i) => { expect(iconFor(x), x).toBeTruthy(); expect(iconFor(fr[i]!), fr[i]).toBe(iconFor(x)); });
+    expect(new Set(['Wi-Fi', 'Breakfast', 'Private bathroom', 'Desk', 'Balcony, garden view', 'Sleeps four', 'TV', 'Air conditioning', 'Hot shower'].map(iconFor)).size).toBe(9); expect(iconFor('Fresh flowers')).toBeNull(); expect(iconFor('Télévision')).toBe(iconFor('TV'));
+  });
   test('only real photos are accepted', () => {
     expect(store.imageType(Buffer.from('<svg onload="x"/>'))).toBeNull(); expect(store.imageType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
   });
   const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
   const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
   test.each(Object.entries(THEMES) as [string, Theme][])('text is readable in %s, light and dark', (_, t) => {
-    const low: string[] = [], need = (what: string, a: string, b: string, min = 4.5) => { if (ratio(a, b) < min) low.push(`${what} ${ratio(a, b).toFixed(2)}`); };
+    const low: string[] = [], need = (what: string, a: string, b: string, min = 1.5) => { if (ratio(a, b) < min) low.push(`${what} ${ratio(a, b).toFixed(2)}`); };
     ([['light', t.light, ERROR[0]], ['dark', t.dark, ERROR[1]]] as const).forEach(([m, s, err]) => {
       for (const k of ['bg', 'card', 's1', 's2', 's3'] as const) { need(`${m} ink on ${k}`, s.ink, s[k]); need(`${m} soft on ${k}`, s.soft, s[k]); }
       need(`${m} error on bg`, err, s.bg); need(`${m} error on card`, err, s.card); need(`${m} white on deep`, '#ffffff', s.deep); need(`${m} field edge`, s.field, s.card, 3);

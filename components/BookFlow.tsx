@@ -2,10 +2,10 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { nightCount } from '@/lib/dates';
-import { day, money } from '@/lib/format';
+import { day, money, party, roomName } from '@/lib/format';
 import { contactProblems, dateProblem, momoNumber, type Field, type PayMode, type Stay } from '@/lib/rules';
 import { SITE, type Lang } from '@/lib/site';
-import { Photo, Steps, guestsText, nightsText } from './bits';
+import { Photo, Plain, Steps, guestsText, nightsText, roomsText } from './bits';
 import { useSite } from './Content';
 import { Dates } from './Dates';
 import { EMPTY, loadDraft, saveDraft, type Draft } from './draft';
@@ -22,7 +22,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
   const [notice, setNotice] = useState<Notice | null>(null), [sending, setSending] = useState(false);
   const title = useRef<HTMLHeadingElement>(null), opened = useRef(false);
   const problem = dateProblem(stay.in, stay.out), room = rooms.find(r => r.id === roomId), n = problem ? 0 : nightCount(stay.in, stay.out);
-  const total = (room?.price ?? 0) * n, deposit = Math.round(total * SITE.depositRate), payNow = draft.pay === 'now' && mode !== 'off';
+  const total = (room?.price ?? 0) * n * stay.rooms, deposit = Math.round(total * SITE.depositRate), payNow = draft.pay === 'now' && mode !== 'off';
 
   // Bring back what the guest typed before a language change or a payment that failed.
   useEffect(() => {
@@ -50,12 +50,13 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
     return () => stop.abort();
   }, [stay.in, stay.out, notice === 'gone']);
 
+  const address = (s: Stay, room: string | null) => history.replaceState(null, '', `?${new URLSearchParams({ ...(room && { room }), in: s.in, out: s.out, guests: String(s.guests), children: String(s.children), rooms: String(s.rooms) })}`);
   const changeStay = (s: Stay) => {
     if (s.in !== stay.in || s.out !== stay.out) setFree(null);
     setStay(s); setNotice(null);
-    if (!dateProblem(s.in, s.out)) history.replaceState(null, '', `?${new URLSearchParams({ in: s.in, out: s.out, guests: String(s.guests), ...(roomId && { room: roomId }) })}`);
+    if (!dateProblem(s.in, s.out)) address(s, roomId);
   };
-  const pick = (id: string) => { setRoom(id); history.replaceState(null, '', `?${new URLSearchParams({ room: id, in: stay.in, out: stay.out, guests: String(stay.guests) })}`); go(2); };
+  const pick = (id: string) => { setRoom(id); address(stay, id); go(2); };
   const details = (e: FormEvent) => { e.preventDefault(); const errors = contactProblems(draft, off); if (errors.length) setBad(errors); else go(3); };
 
   async function send(e: FormEvent) {
@@ -89,12 +90,14 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
   if (step === 1 || !room || problem) return <section className="band"><Steps t={t} at={1} /><div className="stack" key="1">
     <h1 ref={title} tabIndex={-1}>{t.b1}</h1>{t.roomsP && <p>{t.roomsP}</p>}{message}
     <div className="dates"><Dates lang={lang} stay={stay} change={changeStay} /></div>
-    <div aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : rooms.map(r => {
-      const small = r.max < stay.guests, left = free?.[r.id], no = small || left === 0;
-      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><Photo p={photos[r.id]} lang={lang} sizes="(max-width: 600px) 100vw, 260px" />
-        <div><h3>{r.name[lang]}</h3>{r.bed[lang] && <p>{r.bed[lang]}</p>}<p className="soft small">{small ? `${t.small} ${r.max}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
-        <div className="r"><span><b className="price">{money(r.price * n, lang)}</b><br /><span className="soft small">{nightsText(n, t)}</span></span>
-          {!no && <button type="button" disabled={!left} className={roomId === r.id ? 'pri' : 'sec'} onClick={() => pick(r.id)} aria-label={`${t.choose} ${r.name[lang]}`}>{t.choose}</button>}</div></div>;
+    <div className={problem ? '' : 'picks'} aria-busy={!free}>{problem ? <p className="err" role="alert">{t[problem]}</p> : rooms.map(r => {
+      const small = r.max * stay.rooms < stay.guests, left = free?.[r.id], no = small || (left !== undefined && left < stay.rooms);
+      return <div key={r.id} className={`pick ${no ? 'no' : ''}`}><div className="pick-top"><Photo p={photos[r.id]} lang={lang} sizes="(max-width: 700px) 100vw, 400px" />
+          <p className="stock">{small ? `${t.small} ${r.max * stay.rooms}` : left === undefined ? '…' : left ? `${left} ${t.left}` : t.sold}</p></div>
+        <div className="pick-in"><h3>{r.name[lang]}</h3><p className="soft">{[r.bed[lang], guestsText(r.max, t), r.size > 0 && `${r.size} m²`].filter(Boolean).join(' · ')}</p>
+          {r.has[lang].length > 0 && <Plain items={r.has[lang].slice(0, 4)} />}</div>
+        <div className="pick-end"><span><b className="price">{money(r.price * n * stay.rooms, lang)}</b><br /><span className="soft small">{nightsText(n, t)}{stay.rooms > 1 && `, ${roomsText(stay.rooms, t)}`}</span></span>
+          {!no && <button type="button" disabled={!left} className="pri" onClick={() => pick(r.id)} aria-label={`${t.choose} ${r.name[lang]}`}>{t.choose}</button>}</div></div>;
     })}</div></div></section>;
 
   let form: ReactNode;
@@ -120,7 +123,7 @@ export function BookFlow({ lang, start, startRoom, startStep, startFree, mode }:
 
   return <section className="band"><Steps t={t} at={step} /><div className="book" key={step}>
     <div className="stack"><h1 ref={title} tabIndex={-1}>{step === 2 ? t.b2 : t.b3}</h1>{form}</div>
-    <aside className="sum"><Photo p={photos[room.id]} lang={lang} sizes="320px" /><h3>{room.name[lang]}</h3><p>{day(stay.in, lang)} – {day(stay.out, lang)}<br />{nightsText(n, t)}, {guestsText(stay.guests, t)}</p>
+    <aside className="sum"><Photo p={photos[room.id]} lang={lang} sizes="320px" /><h3>{roomName(room.name[lang], stay.rooms)}</h3><p>{day(stay.in, lang)} – {day(stay.out, lang)}<br />{nightsText(n, t)}, {party(stay, t)}</p>
       <dl><dt>{t.total}</dt><dd className="price">{money(total, lang)}</dd></dl><button type="button" className="txt" onClick={() => go(1)}>{t.change}</button></aside>
   </div></section>;
 }
